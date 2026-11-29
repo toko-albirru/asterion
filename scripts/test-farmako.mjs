@@ -1,5 +1,5 @@
 // Uji API Pharmacology Session. HANYA untuk server lokal (node server.js) — data uji bernama "ZZ-UJI ..." bersifat sintetis
-// dan dipakai khusus untuk memeriksa logika (kategori dinamis, status, interaksi, game). Bukan data farmakologi.
+// dan dipakai khusus untuk memeriksa logika (kategori dinamis, status, interaksi). Bukan data farmakologi.
 //   DATA_DIR=/tmp/ft/data PORT=3111 ADMIN_PASSWORD=adm123 node server.js &
 //   BASE=http://127.0.0.1:3111 ADMIN_PW=adm123 node scripts/test-farmako.mjs
 const BASE = process.env.BASE || "http://127.0.0.1:3111", ADMIN_PW = process.env.ADMIN_PW || "adm123";
@@ -18,9 +18,8 @@ ok((await fetch(BASE + "/api/farmako/home")).status === 401, "tanpa token → 40
 ok((await stu("admin/stats")).s === 403, "mahasiswa ke endpoint admin → 403");
 ok((await call(S, "farmako/admin/drug", { m: "POST", b: { generic: "X" } })).s === 403, "mahasiswa POST admin → 403");
 
-// 2. kondisi kosong: tidak ada kategori/soal karangan
+// 2. kondisi kosong: tidak ada kategori karangan
 let h = (await stu("home")).j; ok(h.counts.drugs === 0 && h.counts.categories === 0, "awal: 0 obat & 0 kategori (tidak ada data tiruan)");
-ok((await stu("game/cats")).j.cats.length === 0, "awal: pemilihan kategori game kosong");
 ok((await stu("suggest?q=para")).j.items.length === 0, "awal: autocomplete kosong");
 let st = (await adm("stats", null, "GET")).j; ok(st.sources.length === 8, "8 sumber terdaftar"); ok(st.sources.every((s) => s.xr === 0 && s.facts === 0), "sumber awal tanpa data");
 const mats = (await adm("materials", null, "GET")).j.rows; ok(mats.filter((m) => m.general).length === 20 && mats.every((m) => m.status === "draft"), "20 kerangka materi umum = draft");
@@ -100,24 +99,12 @@ ok((await stu("progress", { m: "POST", b: { id: mid, done: 1 } })).j.ok === 1 &&
 ok((await stu("cat/" + sys.id)).j.materials.length === 1, "materi tampil di halaman kategori");
 h = (await stu("home")).j; ok(h.progress.done === 1 && h.progress.total === 1 && h.recent.length >= 1, "beranda: progres & terakhir dibuka");
 
-// 12. game
-const gc = (await stu("game/cats")).j.cats; ok(gc.length > 0, "kategori game dinamis dari DB"); ok(gc.every((c) => c.avail.mixed > 0), "kategori tanpa soal tidak ditampilkan");
-const sysg = gc.find((c) => c.name === "Sistem Uji"); ok(sysg && sysg.avail.class === 4 && sysg.avail.mechanism === 4, "jumlah soal tersedia per mode: " + JSON.stringify(sysg && sysg.avail));
-ok((await stu("game/start", { m: "POST", b: { cats: [], mode: "class", diff: 1, n: 5 } })).s === 400, "game tanpa kategori ditolak");
-ok((await stu("game/start", { m: "POST", b: { cats: [sys.id], mode: "class", diff: 1, n: 7 } })).s === 400, "jumlah soal harus 5/10/15/20");
-let gs = await stu("game/start", { m: "POST", b: { cats: [sys.id], mode: "class", diff: 1, n: 5 } }); ok(gs.s === 200 && gs.j.total >= 3, "mulai game: " + JSON.stringify(gs.j).slice(0, 150));
-ok(!JSON.stringify(gs.j).includes("correct") && !JSON.stringify(gs.j).includes("expl"), "kunci jawaban tidak dikirim ke klien");
-ok(gs.j.questions.every((q) => q.opts.length === 4 && new Set(q.opts).size === 4), "tiap soal 4 pilihan unik");
-const sid = gs.j.sid; let last, score = 0;
-for (let i = 0; i < gs.j.total; i++) { const q = gs.j.questions[i]; const a1 = await stu("game/answer", { m: "POST", b: { sid, idx: i, choice: 0, ms: 1500 } }); last = a1.j; if (i === 0) { const dup = await stu("game/answer", { m: "POST", b: { sid, idx: 0, choice: 0, ms: 1 } }); ok(dup.s === 409, "jawab ulang soal yang sama ditolak"); ok(a1.j.src === "manual" || a1.j.src === "", "pembahasan membawa sumber"); } score = last.score; }
-ok(last.done === true, "sesi selesai setelah soal terakhir");
-const rs = (await stu("game/result?sid=" + sid)).j; ok(rs.status === "done" && rs.review.length === gs.j.total && rs.score === score, "hasil akhir & pembahasan lengkap");
-ok((await call(A, "farmako/game/result?sid=" + sid)).s === 404, "hasil sesi milik orang lain tidak bisa dibaca");
-ok((await stu("game/history")).j.rows.length === 1, "riwayat game");
-for (const m of ["mechanism", "indication", "adverse", "mixed"]) { const g2 = await stu("game/start", { m: "POST", b: { cats: [sys.id], mode: m, diff: 2, n: 5 } }); ok(g2.s === 200 && g2.j.total >= 3, "mode " + m + " menghasilkan soal"); }
-const g3 = await stu("game/start", { m: "POST", b: { cats: [sys.id], mode: "interaction", diff: 3, n: 5 } }); ok(g3.s === 409 || g3.s === 200, "mode interaksi: tidak mengarang bila label < 2 (" + g3.s + ")");
+// 12. fitur kuis/permainan farmakologi sudah dihapus: endpoint-nya tidak ada lagi
+for (const gp of ["game/cats", "game/history", "game/result?sid=x"]) ok((await stu(gp)).s === 404, gp + " → 404 (kuis farmakologi dihapus)");
+ok((await stu("game/start", { m: "POST", b: { cats: [sys.id], mode: "class", diff: 1, n: 5 } })).s === 404, "game/start → 404");
+ok((await adm("qs", null, "GET")).s === 404 && (await adm("q", { q: "x?", a: "a", b: "b", ans: "A" })).s === 404, "soal manual (admin/q) → 404");
+ok(!("modes" in (await stu("meta")).j) && !("diffs" in (await stu("meta")).j), "meta tidak lagi memuat mode/tingkat game");
 await adm("inter", { itype: "ddi", drug_a: beta.id, drug_b: delta.id, severity: "Minor", src: "manual", sid: "x", status: "published" });
-const g4 = await stu("game/start", { m: "POST", b: { cats: [sys.id], mode: "interaction", diff: 3, n: 5 } }); ok(g4.s === 200 && g4.j.questions[0].opts.every((o) => ["Major", "Moderate", "Minor", "Contraindicated"].includes(o)), "soal interaksi memakai label asli sumber");
 
 // 13. kategori kosong, nonaktif, gabung duplikat
 r = await adm("drug/active", { id: dl.rows.find((d) => d.generic.endsWith("Zeta")).id, active: 0 }); ok((await stu("suggest?q=zz-uji zeta")).j.items.filter((i) => i.t === "drug").length === 0, "obat nonaktif hilang dari pencarian");
@@ -136,8 +123,6 @@ ok((await adm("drugs?q=zz-uji alfa", null, "GET")).j.total >= 1, "obat lain tida
 ok((await adm("drug", { generic: "" })).s === 400, "nama generik wajib");
 ok((await adm("import", { src: "bukan-sumber", kind: "drugs", rows: [{ generic: "x" }] })).s === 400, "sumber tak dikenal ditolak");
 ok((await adm("sync", { src: "drugbank", ids: [1] })).s === 400, "sinkron live hanya PubChem/RxNorm");
-ok((await adm("q", { q: "?", a: "x", ans: "A" })).s === 400, "soal manual wajib ≥2 pilihan");
-ok((await adm("q", { q: "Soal uji?", a: "A1", b: "B1", ans: "C", cat_id: sys.id })).s === 400, "kunci jawaban harus pilihan terisi");
 const lg = (await adm("log", null, "GET")).j; ok(lg.audit.length > 5 && lg.sync.length >= 1, "riwayat perubahan & log sinkronisasi tercatat");
 const tt = await stu("tidak-ada"); ok(tt.s === 404, "rute tak dikenal → 404");
 
