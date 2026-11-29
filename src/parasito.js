@@ -187,7 +187,7 @@ export function parseTaxXml(x) {
 async function xf(url, host, accept) {
   const u = new URL(url); if (u.protocol !== "https:" || u.hostname !== host) throw new Error("host tidak diizinkan");
   const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 15000);
-  try { const r = await fetch(url, { signal: ac.signal, headers: { accept: accept || "text/html", "user-agent": "asterion-parasito/1.0 (edukasi FK; kontak admin situs)" } }); if (r.status === 404) return null; if (!r.ok) throw new Error("HTTP " + r.status); return await r.text(); }
+  try { const r = await fetch(url, { signal: ac.signal, headers: { accept: accept || "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8", "accept-language": "en-US,en;q=0.9", "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 AsterionEdu/1.0" } }); if (r.status === 404) return null; if (!r.ok) throw new Error("HTTP " + r.status + (r.status === 403 ? " (ditolak server sumber)" : "")); return await r.text(); }
   finally { clearTimeout(tm); }
 }
 const short = (v) => { const s = String(v || "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim(); const m = s.match(/^(.{20,300}?[.!?])(\s|$)/); return m ? m[1] : s.slice(0, 280); };
