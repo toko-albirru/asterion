@@ -381,7 +381,7 @@ async function admin(db, a, p, qp, body, M, t, env) {
     const to = stOf(body.to, ""); if (!to) return err("Status tujuan tidak valid."); let n = 0;
     const ver = ", verified_at = CASE WHEN ? IN ('verified','published') THEN ? ELSE verified_at END";
     if (Array.isArray(body.ids) && body.ids.length) { for (const part of chunk(body.ids.map((x) => int(x)).filter(Boolean).slice(0, 500), 60)) n += (await db.prepare(`UPDATE ps_entries SET status = ?, updated = ?${ver} WHERE id IN (${inList(part.length)})`).bind(to, t, to, t, ...part).run()).meta.changes; }
-    else if (body.all) n = (await db.prepare(`UPDATE ps_entries SET status = ?, updated = ?${ver} WHERE status <> ? AND active = 1`).bind(to, t, to, t, to).run()).meta.changes;
+    else if (body.all) n = (await db.prepare(`UPDATE ps_entries SET status = ?, updated = ?${ver} WHERE status <> ? AND active = 1${body.with_facts ? " AND id IN (SELECT entry_id FROM ps_facts)" : ""}`).bind(to, t, to, t, to).run()).meta.changes;
     else return err("Pilih data atau 'semua' terlebih dahulu.");
     await audit(db, u, "status.massal", "entry", 0, `${n} data → ${to}`); return J({ n });
   }
