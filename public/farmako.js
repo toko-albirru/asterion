@@ -1,9 +1,9 @@
 /* ASTERION — PHARMACOLOGY SESSION (halaman mahasiswa).
    Dimuat setelah run.js; memakai $, esc, api, S, toast, skel, cards milik index.html.
-   Semua isi (obat, kategori, interaksi, soal) berasal dari API /api/farmako — tidak ada daftar statis kategori di sini. */
+   Semua isi (obat, kategori, interaksi) berasal dari API /api/farmako — tidak ada daftar statis kategori di sini. */
 (function () {
   "use strict";
-  var F = { route: 0, meta: null, cmp: [], g: { cats: [], mode: "", diff: 0, n: 0 }, play: null, timer: 0, sg: {} };
+  var F = { route: 0, meta: null, cmp: [], sg: {} };
   var g = function (i) { return document.getElementById(i); };
   var fapi = function (p, o) { return api("farmako/" + p, o); };
   var SRC = { drugbank: "DrugBank", ddinter: "DDInter 2.0", kegg: "KEGG DRUG", pubchem: "PubChem", rxnorm: "RxNorm", chembl: "ChEMBL", openfda: "openFDA (label FDA)", manual: "Entri Admin" };
@@ -55,15 +55,14 @@
     ".fm-bar{position:sticky;bottom:78px;z-index:20;border-radius:16px;padding:10px 12px;margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--bg1);border:1px solid var(--gold)}:root[data-theme=light] .fm-bar{background:#fff}.fm-bar .t{flex:1;font-size:12px;min-width:140px}.fm-bar .btn{margin-top:0}" +
     ".fm-prog{height:8px;border-radius:99px;background:rgba(128,128,160,.25);overflow:hidden;margin:8px 0}.fm-prog i{display:block;height:100%;background:linear-gradient(90deg,#b18cff,#f5c04a);transition:width .25s}" +
     ".fm-crumb{font-size:12px;color:var(--mut);margin:4px 2px 8px}.fm-crumb a{color:var(--gold);text-decoration:none}.fm-x{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fm-x .sp{flex:1}" +
-    ".fm-q{font-size:16px;line-height:1.55;margin:10px 0 14px;overflow-wrap:anywhere}.fm-op{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;color:inherit;cursor:pointer;font:inherit;font-size:14px;line-height:1.45;margin-bottom:8px;padding:12px;border-radius:14px;border:1px solid var(--line);background:rgba(128,128,160,.1)}.fm-op:hover:not(:disabled){border-color:var(--gold)}.fm-op b{flex:none;width:24px;height:24px;border-radius:50%;background:rgba(245,192,74,.25);display:flex;align-items:center;justify-content:center;font-size:12px}.fm-op:disabled{cursor:default}.fm-op.ok{border-color:var(--ok);background:rgba(74,222,128,.16)}.fm-op.no{border-color:var(--bad);background:rgba(248,113,113,.16)}" +
-    ".fm-ex{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(245,192,74,.1);border:1px solid rgba(245,192,74,.35);font-size:13px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}.fm-tm{height:6px;border-radius:99px;background:rgba(128,128,160,.25);overflow:hidden}.fm-tm i{display:block;height:100%;width:100%;background:var(--gold);transform-origin:left}.fm-big{text-align:center;padding:22px 10px}.fm-big .sc{font:900 54px Cinzel,serif;color:var(--gold)}" +
+    ".fm-big{text-align:center;padding:22px 10px}.fm-big .sc{font:900 54px Cinzel,serif;color:var(--gold)}" +
     ".fm-cmp th:first-child,.fm-cmp td:first-child{color:var(--gold);font-weight:600;width:28%}.fm-cmp td{font-size:12.5px;line-height:1.5;white-space:pre-line}.fm-star{cursor:pointer;border:0;background:none;font-size:20px;color:var(--gold);padding:2px 6px}.fm-mc{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;margin-bottom:8px;color:inherit;text-decoration:none}.fm-mc .ck{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px}.fm-mc.done .ck{background:var(--ok);border-color:var(--ok);color:#06240f}.fm-mc.dis{opacity:.5;pointer-events:none}" +
     ".fm-tbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-radius:14px;margin:8px 0 4px}.fm-trb{display:inline-block;font:600 10px Inter,sans-serif;color:var(--mut);margin-left:6px;vertical-align:middle}" +
     ".fm-sel{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:16px;margin-bottom:8px;cursor:pointer}.fm-sel input{width:auto;margin-top:3px}.fm-sel.on{box-shadow:0 0 0 2px var(--gold)}";
   (function () { var s = document.createElement("style"); s.textContent = CSS; document.head.appendChild(s); })();
 
   /* ======================= SMART SEARCH / AUTOCOMPLETE =======================
-     <input data-fmsg="drug|cat|material|game|all" data-pick="go|cb"> — saran dari /api/farmako/suggest (debounce, keyboard, sentuh). */
+     <input data-fmsg="drug|cat|material|all" data-pick="go|cb"> — saran dari /api/farmako/suggest (debounce, keyboard, sentuh). */
   var ICON = { drug: "💊", cat: "🗂️", material: "📖" };
   function hl(text, q) { var t = String(text || ""), i = t.toLowerCase().indexOf(String(q).toLowerCase()); if (i < 0 || !q) return esc(t); return esc(t.slice(0, i)) + "<mark>" + esc(t.slice(i, i + q.length)) + "</mark>" + esc(t.slice(i + q.length)); }
   function hrefOf(it) { return it.t === "drug" ? "#/farmako/obat/" + it.id : it.t === "cat" ? "#/farmako/belajar/" + it.id : "#/farmako/materi/" + it.id; }
@@ -106,7 +105,7 @@
     var st = F.sg[inp.id]; if (!st) return;
     var b = inp.parentNode.querySelector(".fm-sg"), open = b && !b.hidden;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { if (!open || !st.items.length) return; e.preventDefault(); st.sel = (st.sel + (e.key === "ArrowDown" ? 1 : -1) + st.items.length) % st.items.length; sgRender(inp, st); var on = b.querySelector(".on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" }); }
-    else if (e.key === "Enter") { if (open && st.items[st.sel >= 0 ? st.sel : 0] && !st.loading) { e.preventDefault(); sgPick(inp, st.items[st.sel >= 0 ? st.sel : 0]); } else if (inp.dataset.pick !== "cb" && inp.dataset.fmsg !== "game" && inp.value.trim()) { e.preventDefault(); sgClose(inp); location.hash = "#/farmako/obat/cari/" + encodeURIComponent(inp.value.trim()); } }
+    else if (e.key === "Enter") { if (open && st.items[st.sel >= 0 ? st.sel : 0] && !st.loading) { e.preventDefault(); sgPick(inp, st.items[st.sel >= 0 ? st.sel : 0]); } else if (inp.dataset.pick !== "cb" && inp.value.trim()) { e.preventDefault(); sgClose(inp); location.hash = "#/farmako/obat/cari/" + encodeURIComponent(inp.value.trim()); } }
     else if (e.key === "Escape") sgClose(inp);
   });
   document.addEventListener("pointerdown", function (e) { var it = e.target.closest && e.target.closest(".fm-it"); if (it) { e.preventDefault(); var inp = it.closest(".fm-sgw").querySelector("input"), st = F.sg[inp.id]; if (st && st.items[+it.dataset.i]) sgPick(inp, st.items[+it.dataset.i]); return; } document.querySelectorAll(".fm-sg").forEach(function (b) { if (!b.parentNode.contains(e.target)) b.hidden = true; }); });
@@ -118,7 +117,7 @@
   window.FM.searchBox = searchBox;
 
   /* ======================= ROUTER ======================= */
-  window.pFarmako = function (P) { var k = ++F.route; clearInterval(F.timer); F.timer = 0; setTimeout(function () { fRoute(P, k); }, 0); return "<div id='fm'>" + skel(4) + "</div>"; };
+  window.pFarmako = function (P) { var k = ++F.route; setTimeout(function () { fRoute(P, k); }, 0); return "<div id='fm'>" + skel(4) + "</div>"; };
   async function fRoute(P, k) {
     var s = P[1] || ""; await meta();
     try {
@@ -128,7 +127,6 @@
       if (s === "obat") return P[2] === "cari" ? await library(k, decodeURIComponent(P[3] || "")) : P[2] ? await drugPage(+P[2], k) : await library(k, "");
       if (s === "banding") return await comparePage(+P[2], +P[3], k);
       if (s === "interaksi") return await checker(k, (P[2] || "").split(",").map(Number).filter(Boolean));
-      if (s === "game") return await gameRoute(P, k);
       if (s === "tersimpan") return await savedPage(k);
       if (s === "usul") return await usulPage(k);
       if (s === "admin") { if (!S.admin) { location.hash = "#/farmako"; return; } return await loadAdmin(P, k); }
@@ -228,15 +226,15 @@
   async function home(k) {
     var r = await fapi("home"); if (!alive(k)) return; if (!r.ok) return setF("<div class='pn g empty'>" + esc((r.j && r.j.err) || "Gagal memuat") + "</div>");
     var j = r.j, c = j.counts, pct = j.progress.total ? Math.round(j.progress.done * 100 / j.progress.total) : 0;
-    var h = "<div class='fm-hero g'><h1>💊 Pharmacology Session</h1><p>Pusat belajar farmakologi: materi terstruktur, pustaka obat, pemeriksa interaksi, dan permainan edukatif — semuanya bersumber dari database terverifikasi.</p></div>" +
+    var h = "<div class='fm-hero g'><h1>💊 Pharmacology Session</h1><p>Pusat belajar farmakologi: materi terstruktur, pustaka obat, dan pemeriksa interaksi — semuanya bersumber dari database terverifikasi.</p></div>" +
       "<div class='pn g' style='margin-top:0'>" + searchBox("fmQ", "all", "Cari obat, golongan, kategori, atau materi… (mis. “Para”, “Beta”)") + "</div>";
     if (!c.drugs && !c.materials) h += emptyNote();
-    h += bigCard("#/farmako/belajar", "📚", "Pembelajaran Farmakologi", c.materials + " materi · " + c.categories + " kategori") + bigCard("#/farmako/obat", "💊", "Pustaka Obat", c.drugs + " obat") + bigCard("#/farmako/interaksi", "⚠️", "Pemeriksa Interaksi Obat", c.interactions + " data interaksi terpublikasi") + bigCard("#/farmako/game", "🎮", "Permainan Farmakologi", "Pilih kategori, mode, lalu bermain");
+    h += bigCard("#/farmako/belajar", "📚", "Pembelajaran Farmakologi", c.materials + " materi · " + c.categories + " kategori") + bigCard("#/farmako/obat", "💊", "Pustaka Obat", c.drugs + " obat") + bigCard("#/farmako/interaksi", "⚠️", "Pemeriksa Interaksi Obat", c.interactions + " data interaksi terpublikasi");
     h += "<div class='fm-grid'><div class='fm-st g'><b>" + pct + "%</b><small>progres belajar (" + j.progress.done + "/" + j.progress.total + ")</small><div class='fm-prog'><i style='width:" + pct + "%'></i></div></div><a class='fm-st g' style='text-decoration:none;color:inherit' href='#/farmako/tersimpan'><b>★</b><small>Obat & materi tersimpan</small></a></div>";
     if (j.recent.length) h += "<div class='sec'>TERAKHIR DIBUKA</div>" + j.recent.map(function (x) { return "<a class='fm-card g' href='" + hrefOf(x) + "'><div class='fm-top'><div><b>" + (x.t === "drug" ? "💊 " : "📖 ") + esc(capn(x.name)) + "</b>" + (x.sub ? "<small>" + esc(x.sub) + "</small>" : "") + "</div></div></a>"; }).join("");
     if (j.saved.length) h += "<div class='sec'>OBAT TERSIMPAN</div><div class='fm-chips'>" + j.saved.map(function (x) { return "<a class='chip g' href='#/farmako/obat/" + x.id + "'>💊 " + esc(capn(x.name)) + "</a>"; }).join("") + "</div>";
     if (j.topCats.length) h += "<div class='sec'>KATEGORI</div><div class='fm-chips'>" + j.topCats.map(function (x) { return "<a class='chip g' href='#/farmako/belajar/" + x.id + "'>" + esc(capn(x.name)) + " (" + x.drugs + ")</a>"; }).join("") + "</div>";
-    h += "<div class='sec'>AKSES CEPAT</div><div class='fm-row'><a class='btn' href='#/farmako/interaksi'>⚠️ Cek interaksi</a><a class='btn' href='#/farmako/game'>🎮 Main game</a><a class='btn s' href='#/farmako/usul'>➕ Usulkan obat</a></div>" + DISC;
+    h += "<div class='sec'>AKSES CEPAT</div><div class='fm-row'><a class='btn' href='#/farmako/interaksi'>⚠️ Cek interaksi</a><a class='btn s' href='#/farmako/usul'>➕ Usulkan obat</a></div>" + DISC;
     if (S.admin) h += "<div class='fm-row'><a class='btn s' href='#/farmako/admin'>🛠️ Panel Admin Farmakologi</a></div>";
     setF(h);
   }
@@ -395,87 +393,6 @@
     res.innerHTML = trBar() + h; trApply(F.route);
   }
 
-  /* ======================= PERMAINAN ======================= */
-  async function gameRoute(P, k) {
-    var s = P[2] || "";
-    if (s === "") return gameCats(k);
-    if (s === "sub") return gameSub(+P[3], k);
-    if (s === "set") return gameSet(k);
-    if (s === "play") return gamePlay(k);
-    if (s === "hasil") return gameResult(P[3], k);
-    if (s === "riwayat") return gameHist(k);
-    location.hash = "#/farmako/game";
-  }
-  var gc = null;
-  async function gameCatsLoad() { if (!gc) { var r = await fapi("game/cats"); gc = r.ok ? r.j : { cats: [], modes: {}, diffs: {} }; setTimeout(function () { gc = null; }, 30000); } return gc; }
-  async function gameCats(k) {
-    var d = await gameCatsLoad(); if (!alive(k)) return; F.g = { cats: [], mode: "", diff: 0, n: 0 }; var kind = F.gkind || "";
-    var roots = d.cats.filter(function (c) { return !d.cats.some(function (x) { return x.id === c.parent_id; }); }), kinds = {}; roots.forEach(function (c) { kinds[c.kind] = (kinds[c.kind] || 0) + 1; });
-    var list = roots.filter(function (c) { return !kind || c.kind === kind; });
-    var h = "<h2 style='font-size:18px'>🎮 Permainan Farmakologi</h2><div class='fm-disc'>Langkah 1 dari 3 — <b>pilih kategori</b> terlebih dahulu. Soal dibuat dari data terpublikasi (jawaban benar = isi database; pembahasan menyertakan sumber).</div><div class='pn g' style='margin-top:0'>" + searchBox("fmGq", "game", "Cari kategori permainan… (mis. “Beta”)") + "</div>";
-    if (!d.cats.length) return setF(h + "<div class='pn g empty'>Belum ada kategori dengan soal yang tersedia.<br><small>Soal dibentuk otomatis dari obat terpublikasi yang memiliki data golongan, mekanisme, indikasi, efek samping, atau interaksi.</small></div>" + back("#/farmako", "‹ Pharmacology Session"));
-    h += "<div class='fm-chips'><a class='chip g" + (!kind ? " on" : "") + "' data-gk=''>Semua</a>" + Object.keys(kinds).map(function (kk) { return "<a class='chip g" + (kind === kk ? " on" : "") + "' data-gk='" + esc(kk) + "'>" + esc(F.meta.kinds[kk] || kk) + " (" + kinds[kk] + ")</a>"; }).join("") + "</div>";
-    h += list.map(function (c) { return "<a class='fm-card g' href='#/farmako/game/sub/" + c.id + "'><div class='fm-top'><div><b>" + esc(c.name) + "</b><small>" + esc(c.descr) + "<br>" + c.subs + " subkategori · " + c.avail.mixed + " soal tersedia</small></div><span style='color:var(--gold)'>›</span></a>"; }).join("");
-    setF(h + "<div class='fm-row'><a class='btn s' href='#/farmako/game/riwayat'>🕘 Riwayat</a><a class='btn s' href='#/farmako'>‹ Kembali</a></div>");
-  }
-  document.addEventListener("click", function (e) { var c = e.target.closest && e.target.closest("[data-gk]"); if (c && g("fm")) { F.gkind = c.dataset.gk; gameCats(F.route); } });
-  async function gameSub(id, k) {
-    var d = await gameCatsLoad(); if (!alive(k)) return; var c = d.cats.find(function (x) { return x.id === id; }); if (!c) { location.hash = "#/farmako/game"; return; }
-    var kids = d.cats.filter(function (x) { return x.parent_id === id; }); F.g.cats = F.g.cats && F.g.root === id ? F.g.cats : []; F.g.root = id;
-    if (!kids.length) { F.g.cats = [id]; location.replace("#/farmako/game/set"); return; }
-    var sel = F.g.cats.length ? F.g.cats : kids.map(function (x) { return x.id; });
-    setF("<h2 style='font-size:18px'>🎮 " + esc(c.name) + "</h2><div class='fm-disc'>Langkah 2 dari 3 — pilih satu atau beberapa <b>subkategori</b>. Hanya subkategori yang memiliki soal yang ditampilkan.</div>" + kids.map(function (x) { return "<label class='fm-sel g" + (sel.indexOf(x.id) >= 0 ? " on" : "") + "'><input type='checkbox' data-gsub='" + x.id + "'" + (sel.indexOf(x.id) >= 0 ? " checked" : "") + "><div><b>" + esc(capn(x.name)) + "</b><small class='hint' style='display:block;margin:2px 0 0'>" + x.subs + " subkategori · " + x.avail.mixed + " soal tersedia</small></div></label>"; }).join("") +
-      "<div class='fm-bar g'><span class='t' id='fmSn'>" + sel.length + " dipilih</span><button class='btn' id='fmSgo'>Lanjut ›</button></div>" + back("#/farmako/game", "‹ Ganti kategori"));
-    F.g.cats = sel;
-  }
-  document.addEventListener("change", function (e) { var c = e.target; if (!c.dataset || c.dataset.gsub == null || !g("fm")) return; var id = +c.dataset.gsub, i = F.g.cats.indexOf(id); if (c.checked && i < 0) F.g.cats.push(id); if (!c.checked && i >= 0) F.g.cats.splice(i, 1); c.closest(".fm-sel").classList.toggle("on", c.checked); var n = g("fmSn"); if (n) n.textContent = F.g.cats.length + " dipilih"; });
-  document.addEventListener("click", function (e) { if (e.target.id === "fmSgo" && g("fm")) { if (!F.g.cats.length) return toast("Pilih minimal satu subkategori"); location.hash = "#/farmako/game/set"; } });
-  async function gameSet(k) {
-    var d = await gameCatsLoad(); if (!alive(k)) return; if (!F.g.cats.length) { location.hash = "#/farmako/game"; return; }
-    var cs = d.cats.filter(function (x) { return F.g.cats.indexOf(x.id) >= 0; }), av = {}; Object.keys(d.modes).forEach(function (m) { av[m] = cs.reduce(function (s, c) { return s + (c.avail[m] || 0); }, 0); });
-    var ICO = { class: "🧬", mechanism: "⚙️", indication: "🎯", adverse: "⚠️", mixed: "🎲", interaction: "🔗" };
-    setF("<h2 style='font-size:18px'>🎮 Pengaturan Permainan</h2><div class='fm-disc'>Langkah 3 dari 3. Kategori: <b>" + cs.map(function (c) { return esc(c.name); }).join(", ") + "</b></div><div class='sec'>MODE PERMAINAN</div>" +
-      Object.keys(d.modes).map(function (m) { var n = av[m] || 0; return "<a class='fm-mc g" + (n ? "" : " dis") + "' data-gm='" + m + "' style='cursor:pointer;" + (F.g.mode === m ? "box-shadow:0 0 0 2px var(--gold)" : "") + "'><span style='font-size:22px'>" + ICO[m] + "</span><span style='flex:1'><b style='font-size:14px'>" + esc(d.modes[m].n) + "</b><small class='hint' style='display:block;margin:2px 0 0'>" + esc(d.modes[m].d) + " · " + n + " soal tersedia</small></span></a>"; }).join("") +
-      "<div class='sec'>TINGKAT KESULITAN</div><div class='fm-chips'>" + [1, 2, 3].map(function (x) { return "<a class='chip g" + (F.g.diff === x ? " on" : "") + "' data-gd='" + x + "'>" + esc(d.diffs[x].n) + " · " + d.diffs[x].sec + " dtk/soal</a>"; }).join("") + "</div><div class='hint'>Pemula: jawaban benar dibedakan dari pilihan berbeda kategori. Menengah: pilihan pengecoh dari kategori yang sama. Lanjutan: arah pertanyaan dibalik, ditambah soal interaksi dan soal admin tingkat lanjut.</div>" +
-      "<div class='sec'>JUMLAH SOAL</div><div class='fm-chips'>" + [5, 10, 15, 20].map(function (x) { return "<a class='chip g" + (F.g.n === x ? " on" : "") + "' data-gn='" + x + "'>" + x + " soal</a>"; }).join("") + "</div>" +
-      "<div class='fm-bar g'><span class='t'>" + (F.g.mode && F.g.diff && F.g.n ? "Siap bermain" : "Lengkapi semua pengaturan") + "</span><button class='btn' id='fmStart'" + (F.g.mode && F.g.diff && F.g.n ? "" : " disabled") + ">▶ Mulai</button></div>" + back("#/farmako/game", "‹ Ganti kategori"));
-  }
-  document.addEventListener("click", async function (e) {
-    var t = e.target.closest && e.target.closest("[data-gm],[data-gd],[data-gn],#fmStart"); if (!t || !g("fm")) return;
-    if (t.dataset.gm) F.g.mode = t.dataset.gm; else if (t.dataset.gd) F.g.diff = +t.dataset.gd; else if (t.dataset.gn) F.g.n = +t.dataset.gn;
-    else { if (t.disabled) return; t.disabled = true; var r = await fapi("game/start", { m: "POST", b: { cats: F.g.cats, mode: F.g.mode, diff: F.g.diff, n: F.g.n } }); if (!r.ok) { t.disabled = false; toast((r.j && r.j.err) || "Gagal memulai"); return; } if (r.j.short) toast("Soal tersedia hanya " + r.j.total + " untuk pilihan ini"); F.play = { sid: r.j.sid, qs: r.j.questions, sec: r.j.sec, i: 0, score: 0, streak: 0, ok: 0, lock: false }; location.hash = "#/farmako/game/play"; return; }
-    gameSet(F.route);
-  });
-  function gamePlay(k) {
-    var P = F.play; if (!P) { location.replace("#/farmako/game"); return; } if (P.i >= P.qs.length) { location.replace("#/farmako/game/hasil/" + P.sid); return; }
-    var q = P.qs[P.i], L = "ABCD"; P.lock = false; P.t0 = Date.now();
-    setF("<div class='fm-x'><b>Soal " + (P.i + 1) + "/" + P.qs.length + "</b><span class='sp'></span><span class='tag'>Skor " + P.score + "</span><span class='tag warn'>🔥 " + P.streak + "</span></div><div class='fm-tm' style='margin:8px 0'><i id='fmTi'></i></div><div class='fm-sec g'><div class='fm-q'>" + esc(q.q) + "</div><div id='fmOp'>" + q.opts.map(function (o, i) { return "<button class='fm-op' data-go='" + i + "'><b>" + L[i] + "</b><span>" + esc(o) + "</span></button>"; }).join("") + "</div><div id='fmEx'></div></div><div class='fm-row'><a class='btn s' href='#/farmako/game'>✕ Keluar</a></div>");
-    var tot = P.sec * 1000, bar = g("fmTi"); F.timer = setInterval(function () { var left = tot - (Date.now() - P.t0); if (bar) bar.style.transform = "scaleX(" + Math.max(0, left / tot) + ")"; if (left <= 0 && !P.lock) gameAnswer(null); }, 100);
-  }
-  async function gameAnswer(ch) {
-    var P = F.play; if (!P || P.lock) return; P.lock = true; clearInterval(F.timer); F.timer = 0;
-    var ms = Math.min(P.sec * 1000, Date.now() - P.t0), r = await fapi("game/answer", { m: "POST", b: { sid: P.sid, idx: P.i, choice: ch, ms: ms } });
-    if (!g("fmOp")) return; if (!r.ok) { toast((r.j && r.j.err) || "Gagal mengirim jawaban"); P.lock = false; return; }
-    var j = r.j, q = P.qs[P.i]; P.score = j.score; P.streak = j.streak; if (j.ok) P.ok++;
-    [].forEach.call(g("fmOp").children, function (b, i) { b.disabled = true; if (q.opts[i] === j.correct) b.classList.add("ok"); else if (i === ch) b.classList.add("no"); });
-    g("fmEx").innerHTML = "<div class='fm-ex'><b>" + (ch == null ? "⏱ Waktu habis" : j.ok ? "✓ Benar! +" + j.gain : "✗ Kurang tepat") + "</b>\nJawaban: " + esc(j.correct) + (j.expl ? "\n\n" + esc(j.expl) : "") + "</div><div style='margin-top:6px'>" + (j.src ? srcTag(j.src, j.sid) : "") + "</div><button class='btn w' id='fmNext'>" + (j.done ? "Lihat hasil ›" : "Soal berikutnya ›") + "</button>";
-    P.done = j.done;
-  }
-  document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("[data-go],#fmNext"); if (!b || !g("fm") || !F.play) return; if (b.dataset.go != null) gameAnswer(+b.dataset.go); else { F.play.i++; if (F.play.done) location.hash = "#/farmako/game/hasil/" + F.play.sid; else gamePlay(F.route); } });
-  document.addEventListener("keydown", function (e) { if (!g("fmOp") || !F.play || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return; var i = "1234".indexOf(e.key); if (i >= 0 && !F.play.lock && F.play.qs[F.play.i] && i < F.play.qs[F.play.i].opts.length) gameAnswer(i); else if ((e.key === "Enter" || e.key === " ") && g("fmNext")) { e.preventDefault(); g("fmNext").click(); } });
-  async function gameResult(sid, k) {
-    var r = await fapi("game/result?sid=" + encodeURIComponent(sid || "")); if (!alive(k)) return; if (!r.ok) return setF("<div class='pn g empty'>" + esc((r.j && r.j.err) || "Hasil tidak ditemukan") + "</div>" + back("#/farmako/game", "‹ Permainan"));
-    var j = r.j, md2 = (F.meta.modes[j.mode] || {}).n || j.mode, df = (F.meta.diffs[j.diff] || {}).n || j.diff, acc = j.total ? Math.round(j.correct * 100 / j.total) : 0;
-    setF("<div class='fm-big g'><div style='font-size:13px;color:var(--mut)'>" + esc(md2) + " · " + esc(df) + "</div><div class='sc'>" + j.score + "</div><small>skor</small><div class='fm-grid'><div class='fm-st g'><b>" + j.correct + "/" + j.total + "</b><small>benar (" + acc + "%)</small></div><div class='fm-st g'><b>🔥 " + j.best_streak + "</b><small>streak terbaik</small></div><div class='fm-st g'><b>" + Math.round(j.dur / 1000) + " dtk</b><small>durasi</small></div></div></div>" +
-      "<div class='fm-row'><button class='btn' data-again='1'>🔁 Ulangi</button><a class='btn s' href='#/farmako/game'>Pilih kategori lain</a></div><div class='sec'>PEMBAHASAN</div>" +
-      j.review.map(function (x, i) { return "<div class='fm-sec g'><div class='fm-x'><b>" + (i + 1) + ".</b><span class='tag " + (x.ok ? "ok" : "warn") + "'>" + (x.ok ? "Benar" : x.answered ? "Salah" : "Tidak dijawab") + "</span>" + (x.src ? srcTag(x.src, x.sid) : "") + "</div><div class='fm-q' style='font-size:14px'>" + esc(x.q) + "</div><div style='font-size:13px'>Jawaban benar: <b>" + esc(x.correct) + "</b>" + (x.chosen && !x.ok ? "<br>Jawabanmu: " + esc(x.chosen) : "") + "</div>" + (x.expl ? "<div class='fm-ex'>" + esc(x.expl) + "</div>" : "") + "</div>"; }).join("") + "<div class='fm-row'><a class='btn s' href='#/farmako/game/riwayat'>🕘 Riwayat</a><a class='btn s' href='#/farmako'>🏠 Beranda</a></div>");
-  }
-  document.addEventListener("click", async function (e) { var b = e.target.closest && e.target.closest("[data-again]"); if (!b || !g("fm")) return; if (!F.g.cats.length) { location.hash = "#/farmako/game"; return; } b.disabled = true; var r = await fapi("game/start", { m: "POST", b: { cats: F.g.cats, mode: F.g.mode, diff: F.g.diff, n: F.g.n } }); if (!r.ok) { b.disabled = false; toast((r.j && r.j.err) || "Gagal memulai"); return; } F.play = { sid: r.j.sid, qs: r.j.questions, sec: r.j.sec, i: 0, score: 0, streak: 0, ok: 0, lock: false }; location.hash = "#/farmako/game/play"; });
-  async function gameHist(k) {
-    var r = await fapi("game/history"); if (!alive(k)) return; var j = r.j || { rows: [], best: 0 };
-    setF("<h2 style='font-size:18px'>🕘 Riwayat Permainan</h2>" + (j.rows.length ? "<div class='hint'>Skor tertinggi: <b>" + (j.best || 0) + "</b></div>" + j.rows.map(function (x) { return "<a class='fm-card g' href='#/farmako/game/hasil/" + esc(x.id) + "'><div class='fm-top'><div><b>" + esc((F.meta.modes[x.mode] || {}).n || x.mode) + " · " + esc((F.meta.diffs[x.diff] || {}).n || x.diff) + "</b><small>" + fdate(x.fin) + " · " + x.correct + "/" + x.total + " benar · skor " + x.score + "</small></div><span style='color:var(--gold)'>›</span></div></a>"; }).join("") : "<div class='pn g empty'>Belum ada permainan yang selesai.</div>") + back("#/farmako/game", "‹ Permainan"));
-  }
-
   /* ======================= USULKAN OBAT ======================= */
   async function usulPage(k) {
     var r = await fapi("usul/saya"); if (!alive(k)) return; var rows = (r.j && r.j.rows) || [], ST = { pending: ["Menunggu admin", "warn"], approved: ["Disetujui", "ok"], rejected: ["Ditolak", ""] };
@@ -496,5 +413,4 @@
     var r = await fapi("bookmarks"); if (!alive(k)) return; var j = r.j || { drugs: [], materials: [] };
     setF("<h2 style='font-size:18px'>★ Tersimpan</h2><div class='sec'>OBAT</div>" + (j.drugs.length ? j.drugs.map(function (d) { return "<a class='fm-card g' href='#/farmako/obat/" + d.id + "'><b>💊 " + esc(capn(d.name)) + "</b>" + (d.sub ? "<small>" + esc(d.sub) + "</small>" : "") + "</a>"; }).join("") : "<div class='pn g empty'>Belum ada obat tersimpan. Ketuk ☆ pada profil obat.</div>") + "<div class='sec'>MATERI</div>" + (j.materials.length ? j.materials.map(function (m) { return matCard({ id: m.id, title: m.name }); }).join("") : "<div class='pn g empty'>Belum ada materi tersimpan.</div>") + back("#/farmako", "‹ Pharmacology Session"));
   }
-  window.addEventListener("hashchange", function () { if (!/^#\/farmako\/game\/play/.test(location.hash)) { clearInterval(F.timer); F.timer = 0; } });
 })();

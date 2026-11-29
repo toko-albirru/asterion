@@ -10,8 +10,6 @@ const clip = (v, n) => String(v == null ? "" : v).replace(/\u0000/g, "").trim().
 const lc = (s) => clip(s, 300).toLowerCase().replace(/\s+/g, " ");
 const int = (v, d = 0) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; };
 const likeEsc = (s) => s.replace(/[\\%_]/g, (m) => "\\" + m);
-const rnd = (n) => { const x = new Uint32Array(1); crypto.getRandomValues(x); return x[0] % n; };
-const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const uniq = (a) => [...new Set(a)];
 const chunk = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
 const jparse = (s, d) => { try { const v = JSON.parse(s); return v == null ? d : v; } catch { return d; } };
@@ -57,7 +55,7 @@ export const FM_DDL = [
   `CREATE TABLE IF NOT EXISTS fm_drug_xref (drug_id INTEGER NOT NULL, src TEXT NOT NULL, sid TEXT NOT NULL, synced INTEGER NOT NULL, PRIMARY KEY (src, sid))`,
   `CREATE INDEX IF NOT EXISTS ix_fmx_d ON fm_drug_xref (drug_id)`,
   `CREATE TABLE IF NOT EXISTS fm_drug_facts (id INTEGER PRIMARY KEY AUTOINCREMENT, drug_id INTEGER NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL DEFAULT '', pending TEXT, src TEXT NOT NULL DEFAULT 'manual', sid TEXT NOT NULL DEFAULT '', updated INTEGER NOT NULL, UNIQUE (drug_id, field, src))`,
-  `CREATE INDEX IF NOT EXISTS ix_fmf_d ON fm_drug_facts (drug_id)`,
+  `DROP INDEX IF EXISTS ix_fmf_d`, // redundan: tercakup UNIQUE (drug_id, field, src)
   `CREATE INDEX IF NOT EXISTS ix_fmf_f ON fm_drug_facts (field)`,
   `CREATE TABLE IF NOT EXISTS fm_categories (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, name TEXT NOT NULL, name_lc TEXT NOT NULL, parent_id INTEGER NOT NULL DEFAULT 0, src TEXT NOT NULL DEFAULT 'manual', sid TEXT NOT NULL DEFAULT '', descr TEXT NOT NULL DEFAULT '', sort INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, UNIQUE (kind, parent_id, name_lc, src))`,
   `CREATE TABLE IF NOT EXISTS fm_drug_cat (drug_id INTEGER NOT NULL, cat_id INTEGER NOT NULL, PRIMARY KEY (drug_id, cat_id))`,
@@ -69,14 +67,10 @@ export const FM_DDL = [
   `CREATE INDEX IF NOT EXISTS ix_fmim_d ON fm_inter_members (drug_id)`,
   `CREATE TABLE IF NOT EXISTS fm_materials (id INTEGER PRIMARY KEY AUTOINCREMENT, cat_id INTEGER NOT NULL DEFAULT 0, general INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '{}', refs TEXT NOT NULL DEFAULT '[]', src TEXT NOT NULL DEFAULT 'manual', sid TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'draft', sort INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL, updated_by TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS ix_fmm_c ON fm_materials (cat_id, status)`,
-  `CREATE TABLE IF NOT EXISTS fm_questions (id INTEGER PRIMARY KEY AUTOINCREMENT, cat_id INTEGER NOT NULL DEFAULT 0, mode TEXT NOT NULL DEFAULT 'mixed', diff INTEGER NOT NULL DEFAULT 2, q TEXT NOT NULL, a TEXT NOT NULL DEFAULT '', b TEXT NOT NULL DEFAULT '', c TEXT NOT NULL DEFAULT '', d TEXT NOT NULL DEFAULT '', ans TEXT NOT NULL, expl TEXT NOT NULL DEFAULT '', src TEXT NOT NULL DEFAULT 'manual', sid TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'draft', created INTEGER NOT NULL, updated INTEGER NOT NULL)`,
-  `CREATE INDEX IF NOT EXISTS ix_fmq_c ON fm_questions (cat_id, status)`,
   `CREATE TABLE IF NOT EXISTS fm_progress (u TEXT NOT NULL, mat_id INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL, PRIMARY KEY (u, mat_id))`,
   `CREATE TABLE IF NOT EXISTS fm_bookmarks (u TEXT NOT NULL, kind TEXT NOT NULL, ref INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (u, kind, ref))`,
   `CREATE TABLE IF NOT EXISTS fm_recent (u TEXT NOT NULL, kind TEXT NOT NULL, ref INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (u, kind, ref))`,
   `CREATE INDEX IF NOT EXISTS ix_fmr_u ON fm_recent (u, t)`,
-  `CREATE TABLE IF NOT EXISTS fm_game (id TEXT PRIMARY KEY, u TEXT NOT NULL, cats TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL, diff INTEGER NOT NULL, total INTEGER NOT NULL, cur INTEGER NOT NULL DEFAULT 0, score INTEGER NOT NULL DEFAULT 0, correct INTEGER NOT NULL DEFAULT 0, streak INTEGER NOT NULL DEFAULT 0, best_streak INTEGER NOT NULL DEFAULT 0, snap TEXT NOT NULL, res TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'active', started INTEGER NOT NULL, last_t INTEGER NOT NULL, fin INTEGER, dur INTEGER NOT NULL DEFAULT 0)`,
-  `CREATE INDEX IF NOT EXISTS ix_fmg_u ON fm_game (u, status, fin)`,
   `CREATE TABLE IF NOT EXISTS fm_sync_log (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, u TEXT NOT NULL, src TEXT NOT NULL, act TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 1, n_in INTEGER NOT NULL DEFAULT 0, n_up INTEGER NOT NULL DEFAULT 0, n_skip INTEGER NOT NULL DEFAULT 0, msg TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS fm_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, u TEXT NOT NULL, act TEXT NOT NULL, ent TEXT NOT NULL DEFAULT '', ref INTEGER NOT NULL DEFAULT 0, detail TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS ix_fma_e ON fm_audit (ent, ref, t)`,
@@ -226,7 +220,7 @@ async function suggest(db, a, q, scope) {
     if (rows.length < 10 && s.length >= 2) rows = rows.concat((await db.prepare(`SELECT n.drug_id, n.name, n.kind, d.generic, d.pharm_class, d.summary, d.status FROM fm_drug_names n JOIN fm_drugs d ON d.id = n.drug_id WHERE ${vis} AND instr(n.name_lc, ?) > 0 ORDER BY (n.kind = 'generic') DESC, length(n.name) LIMIT 30`).bind(s).all()).results);
     for (const r of rows) { if (seen.has("d" + r.drug_id)) continue; seen.add("d" + r.drug_id); items.push({ t: "drug", id: r.drug_id, name: r.generic, matched: r.name.toLowerCase() === r.generic.toLowerCase() ? "" : r.name, via: r.kind, sub: r.pharm_class, descr: r.summary, status: r.status }); if (items.length >= 12) break; }
   }
-  if (["all", "cat", "game"].includes(scope.s)) {
+  if (["all", "cat"].includes(scope.s)) {
     const idx = await catIndex(db), hit = [];
     for (const c of idx.values()) if (c.all.size > 0 && c.name_lc.includes(s)) hit.push(c);
     hit.sort((x, y) => (x.name_lc.startsWith(s) ? 0 : 1) - (y.name_lc.startsWith(s) ? 0 : 1) || y.all.size - x.all.size);
@@ -267,116 +261,17 @@ async function checkInteractions(db, ids) {
 }
 const iOut = (r) => ({ id: r.id, itype: r.itype, severity: r.severity, mechanism: r.mechanism, effect: r.effect, management: r.management, evidence: r.evidence, subject: r.subject, src: r.src, sid: r.sid, verified_at: r.verified_at, updated: r.updated });
 
-// ---------- game ----------
-export const MODES = {
-  class: { n: "Drug Class Match", d: "Cocokkan obat dengan golongan farmakologisnya", f: "pharm_class" },
-  mechanism: { n: "Mechanism Match", d: "Cocokkan obat dengan mekanisme kerjanya", f: "moa" },
-  indication: { n: "Indication Match", d: "Cocokkan obat dengan indikasinya", f: "indications" },
-  adverse: { n: "Side Effect Match", d: "Cocokkan obat dengan efek sampingnya", f: "adverse" },
-  mixed: { n: "Mixed Challenge", d: "Gabungan berbagai jenis pertanyaan", f: "" },
-  interaction: { n: "Drug Interaction Quiz", d: "Tentukan tingkat keparahan interaksi dua obat", f: "" },
-};
-const DIFF = { 1: { n: "Pemula", base: 100, sec: 30 }, 2: { n: "Menengah", base: 150, sec: 25 }, 3: { n: "Lanjutan", base: 200, sec: 20 } };
+// ---------- ringkasan mekanisme kerja & indikasi per obat (tabel perbandingan di halaman kategori) ----------
 const short = (v) => { const s = String(v || "").replace(/\s+/g, " ").trim(); if (!s) return ""; const m = s.match(/^(.{12,230}?[.!?])(\s|$)/); const f = m ? m[1] : s; return f.length <= 230 ? f : ""; };
 const FACT_ORDER = ["drugbank", "kegg", "ddinter", "chembl", "openfda", "pubchem", "rxnorm", "manual"];
-
-async function gameFacts(db) { // data sumber soal (obat terbit + fakta) — di-cache sebentar
-  return memo("gf", 60000, async () => {
-    const drugs = (await db.prepare(`SELECT id, generic, pharm_class FROM fm_drugs d WHERE ${pubWhere}`).all()).results;
-    const facts = (await db.prepare(`SELECT f.drug_id, f.field, f.value, f.src, f.sid FROM fm_drug_facts f JOIN fm_drugs d ON d.id = f.drug_id WHERE ${pubWhere} AND f.field IN ('moa','indications','adverse') AND f.value <> ''`).all()).results;
-    const dc = (await db.prepare(`SELECT dc.drug_id, dc.cat_id FROM fm_drug_cat dc JOIN fm_drugs d ON d.id = dc.drug_id WHERE ${pubWhere}`).all()).results;
-    const F = { moa: new Map(), indications: new Map(), adverse: new Map() };
+async function briefFacts(db) { // kalimat pertama moa/indikasi dari sumber yang paling diutamakan; di-cache sebentar
+  return memo("bf", 600000, async () => {
+    const facts = (await db.prepare(`SELECT f.drug_id, f.field, f.value, f.src FROM fm_drug_facts f JOIN fm_drugs d ON d.id = f.drug_id WHERE ${pubWhere} AND f.field IN ('moa','indications') AND f.value <> ''`).all()).results;
+    const F = { moa: new Map(), indications: new Map() };
     facts.sort((x, y) => FACT_ORDER.indexOf(x.src) - FACT_ORDER.indexOf(y.src));
-    for (const f of facts) { if (F[f.field].has(f.drug_id)) continue; const s = short(f.value); if (s) F[f.field].set(f.drug_id, { v: s, full: f.value, src: f.src, sid: f.sid }); }
-    const cats = new Map(); for (const l of dc) { if (!cats.has(l.drug_id)) cats.set(l.drug_id, new Set()); cats.get(l.drug_id).add(l.cat_id); }
-    return { drugs: new Map(drugs.map((d) => [d.id, d])), F, cats };
+    for (const f of facts) { if (F[f.field].has(f.drug_id)) continue; const s = short(f.value); if (s) F[f.field].set(f.drug_id, s); }
+    return F;
   });
-}
-function eligible(G, field, id) { // apakah obat dapat dibuat soal untuk bidang tsb (butuh ≥4 nilai berbeda di seluruh DB)
-  if (field === "pharm_class") return !!(G.drugs.get(id) || {}).pharm_class;
-  return G.F[field].has(id);
-}
-const distinctCount = (G, field) => { const s = new Set(); if (field === "pharm_class") for (const d of G.drugs.values()) { if (d.pharm_class) s.add(lc(d.pharm_class)); } else for (const x of G.F[field].values()) s.add(lc(x.v)); return s.size; };
-const valOf = (G, field, id) => (field === "pharm_class" ? { v: (G.drugs.get(id) || {}).pharm_class, full: "", src: "", sid: "" } : G.F[field].get(id));
-const FLBL = { pharm_class: "golongan farmakologis", moa: "mekanisme kerja", indications: "indikasi", adverse: "efek samping" };
-
-async function gameCounts(db) {
-  return memo("gc", 60000, async () => {
-    const G = await gameFacts(db), idx = await catIndex(db), q = (await db.prepare("SELECT cat_id, mode, diff FROM fm_questions WHERE status = 'published'").all()).results;
-    const inter = (await db.prepare("SELECT drug_a, drug_b, src, severity FROM fm_inter WHERE status = 'published' AND itype = 'ddi' AND n = 2 AND severity <> ''").all()).results;
-    const labels = {}; for (const i of inter) { (labels[i.src] = labels[i.src] || new Set()).add(i.severity); }
-    const interOk = inter.filter((i) => labels[i.src].size >= 2);
-    const ok = {}; for (const f of Object.keys(FLBL)) ok[f] = distinctCount(G, f) >= 4;
-    const out = [];
-    for (const c of idx.values()) {
-      if (c.all.size === 0) continue;
-      const m = { class: 0, mechanism: 0, indication: 0, adverse: 0, interaction: 0, manual: 0 }, ids = [...c.all];
-      if (ok.pharm_class) m.class = ids.filter((i) => eligible(G, "pharm_class", i)).length;
-      if (ok.moa) m.mechanism = ids.filter((i) => eligible(G, "moa", i)).length;
-      if (ok.indications) m.indication = ids.filter((i) => eligible(G, "indications", i)).length;
-      if (ok.adverse) m.adverse = ids.filter((i) => eligible(G, "adverse", i)).length;
-      m.interaction = interOk.filter((i) => c.all.has(i.drug_a) || c.all.has(i.drug_b)).length;
-      const dsc = descendants(idx, c.id); m.manual = q.filter((x) => dsc.has(x.cat_id)).length;
-      m.mixed = m.class + m.mechanism + m.indication + m.adverse + m.interaction + m.manual;
-      if (m.mixed > 0) out.push({ id: c.id, kind: c.kind, name: c.name, parent_id: c.parent_id, descr: c.descr || (CAT_KINDS[c.kind] || ""), drugs: c.all.size, subs: c.kids.filter((k) => k.all.size > 0).length, avail: m });
-    }
-    return out;
-  });
-}
-
-async function buildQuestions(db, catIds, mode, diff, n) {
-  const G = await gameFacts(db), idx = await catIndex(db), pool = new Set();
-  for (const c of catIds) for (const d of descendants(idx, c)) { const cc = idx.get(d); if (cc) cc.all.forEach((x) => pool.add(x)); }
-  const poolIds = [...pool], qs = [];
-  const kinds = mode === "mixed" ? (diff === 1 ? ["pharm_class"] : ["pharm_class", "moa", "indications", "adverse"]) : [MODES[mode].f].filter(Boolean);
-  const shareCat = (x, y) => { const a = G.cats.get(x), b = G.cats.get(y); if (!a || !b) return 0; let k = 0; a.forEach((c) => { if (b.has(c)) k++; }); return k; };
-  const forward = (id, field) => {
-    const me = valOf(G, field, id), d = G.drugs.get(id); if (!me || !me.v) return null;
-    const cands = [...G.drugs.keys()].filter((o) => o !== id && eligible(G, field, o) && lc(valOf(G, field, o).v) !== lc(me.v));
-    const seenV = new Set([lc(me.v)]), near = [], far = [];
-    shuffle(cands).forEach((o) => (shareCat(id, o) > 0 ? near : far).push(o));
-    const order = diff === 1 ? far.concat(near) : near.concat(far), pick = [];
-    for (const o of order) { const v = valOf(G, field, o).v; if (seenV.has(lc(v))) continue; seenV.add(lc(v)); pick.push(v); if (pick.length === 3) break; }
-    if (pick.length < 3) return null;
-    return { q: `Apa ${FLBL[field]} dari ${d.generic}?`, opts: shuffle([me.v, ...pick]), correct: me.v, expl: `${d.generic}: ${FLBL[field]} — ${me.full || me.v}`, src: me.src || "", sid: me.sid || "" };
-  };
-  const reverse = (id, field) => {
-    const me = valOf(G, field, id), d = G.drugs.get(id); if (!me || !me.v) return null;
-    const cands = [...G.drugs.keys()].filter((o) => o !== id && (field === "pharm_class" ? lc(G.drugs.get(o).pharm_class) !== lc(me.v) && G.drugs.get(o).pharm_class : eligible(G, field, o) && lc(valOf(G, field, o).v) !== lc(me.v)));
-    const near = [], far = []; shuffle(cands).forEach((o) => (shareCat(id, o) > 0 ? near : far).push(o));
-    const pick = near.concat(far).slice(0, 3).map((o) => G.drugs.get(o).generic); if (pick.length < 3) return null;
-    return { q: `Obat manakah dengan ${FLBL[field]}: “${me.v}”?`, opts: shuffle([d.generic, ...pick]), correct: d.generic, expl: `${d.generic}: ${FLBL[field]} — ${me.full || me.v}`, src: me.src || "", sid: me.sid || "" };
-  };
-  const make = (field) => {
-    if (distinctCount(G, field) < 4) return null;
-    const ids = shuffle(poolIds.filter((i) => eligible(G, field, i)));
-    for (const id of ids.slice(0, 6)) { const r = diff === 3 && rnd(2) ? reverse(id, field) : forward(id, field); if (r) return r; }
-    return null;
-  };
-  const used = new Set();
-  const interQ = async () => {
-    const rows = (await db.prepare("SELECT i.*, a.generic AS ga, b.generic AS gb FROM fm_inter i JOIN fm_drugs a ON a.id = i.drug_a JOIN fm_drugs b ON b.id = i.drug_b WHERE i.status = 'published' AND i.itype = 'ddi' AND i.n = 2 AND i.severity <> '' AND a.status = 'published' AND b.status = 'published' ORDER BY RANDOM() LIMIT 120").all()).results.filter((r) => pool.has(r.drug_a) || pool.has(r.drug_b));
-    const labels = {}; for (const r of rows) (labels[r.src] = labels[r.src] || new Set()).add(r.severity);
-    const all = (await db.prepare("SELECT DISTINCT src, severity FROM fm_inter WHERE status = 'published' AND itype = 'ddi' AND n = 2 AND severity <> ''").all()).results;
-    const L = {}; for (const r of all) (L[r.src] = L[r.src] || []).push(r.severity);
-    for (const r of rows) {
-      const opts = (L[r.src] || []).sort((x, y) => sevRank(x) - sevRank(y)).slice(0, 5); if (opts.length < 2 || used.has("i" + r.id)) continue; used.add("i" + r.id);
-      return { q: `Menurut ${r.src}, bagaimana tingkat keparahan interaksi antara ${r.ga} dan ${r.gb}?`, opts, correct: r.severity, expl: [r.mechanism && "Mekanisme: " + r.mechanism, r.effect && "Dampak: " + r.effect, r.management && "Pengelolaan: " + r.management].filter(Boolean).join("\n") || "Klasifikasi sesuai data sumber.", src: r.src, sid: r.sid };
-    }
-    return null;
-  };
-  const manual = (await db.prepare("SELECT * FROM fm_questions WHERE status = 'published'").all()).results.filter((q) => catIds.some((c) => descendants(idx, c).has(q.cat_id))).filter((q) => (mode === "mixed" || q.mode === mode) && (diff === 3 ? q.diff >= 2 : q.diff === diff));
-  let guard = 0;
-  while (qs.length < n && guard++ < n * 8) {
-    let r = null; const roll = rnd(10);
-    if (mode === "interaction") r = await interQ();
-    else if (mode === "mixed" && diff === 3 && roll < 2) r = await interQ();
-    else if (manual.length && (mode === "mixed" ? roll < 3 : true) && rnd(3) === 0) { const m = manual.splice(rnd(manual.length), 1)[0], o = [m.a, m.b, m.c, m.d].filter(Boolean), correct = m[String(m.ans).toLowerCase()]; if (o.length >= 2 && correct) r = { q: m.q, opts: shuffle(o), correct, expl: m.expl, src: m.src, sid: m.sid }; }
-    if (!r && mode !== "interaction") r = make(kinds[rnd(kinds.length)]);
-    if (!r) { if (mode !== "interaction" && manual.length) continue; if (guard > n * 3) break; continue; }
-    const key = lc(r.q); if (used.has(key)) continue; used.add(key); qs.push(r);
-  }
-  return qs;
 }
 
 // ---------- sinkronisasi API publik (PubChem / RxNorm) — TIDAK diuji terhadap layanan asli di lingkungan pengembangan ----------
@@ -754,6 +649,11 @@ async function bulkDrugs(db, rows, src, u, target, t) {
       fxUpd.push({ id: cur.id, val: f[2], sid: f[4], pend: pub.has(f[0]) });
     }
   }
+  if (nm.length) { // saring nama yang sudah ada (PK drug_id,name_lc,kind) supaya impor ulang tidak menulis apa pun
+    const have = new Set(), dn = uniq(nm.map((x) => x[0]));
+    for (const part of chunk(dn, 90)) for (const x of (await db.prepare("SELECT drug_id, name_lc, kind FROM fm_drug_names WHERE drug_id IN (" + inList(part.length) + ")").bind(...part).all()).results) have.add(x.drug_id + "|" + x.name_lc + "|" + x.kind);
+    const seenN = new Set(); nm.splice(0, nm.length, ...nm.filter((x) => { const k = x[0] + "|" + x[2] + "|" + x[3]; if (have.has(k) || seenN.has(k)) return false; seenN.add(k); return true; }));
+  }
   const st = [...multiIns(db, "fm_drug_names", ["drug_id", "name", "name_lc", "kind", "src"], nm), ...multiIns(db, "fm_drug_facts", ["drug_id", "field", "value", "src", "sid", "updated"], fxNew)];
   if (st.length) await db.batch(st);
   if (fxUpd.length) await db.batch(fxUpd.map((u) => u.pend
@@ -762,7 +662,12 @@ async function bulkDrugs(db, rows, src, u, target, t) {
   if (links.length) {
     const cmap = await ensureCats(db, cats, src, t);
     const lk = links.map((x) => [x[0], cmap.get(x[1])]).filter((x) => x[1]);
-    if (lk.length) await db.batch(multiIns(db, "fm_drug_cat", ["drug_id", "cat_id"], lk));
+    if (lk.length) {
+      const have = new Set(), dn = uniq(lk.map((x) => x[0]));
+      for (const part of chunk(dn, 90)) for (const x of (await db.prepare("SELECT drug_id, cat_id FROM fm_drug_cat WHERE drug_id IN (" + inList(part.length) + ")").bind(...part).all()).results) have.add(x.drug_id + "|" + x.cat_id);
+      const nl = uniq(lk.filter((x) => !have.has(x[0] + "|" + x[1])).map((x) => x[0] + "|" + x[1])).map((k) => k.split("|").map(Number));
+      if (nl.length) await db.batch(multiIns(db, "fm_drug_cat", ["drug_id", "cat_id"], nl));
+    }
   }
   return { nin: neu.length, nup: ids.length - neu.length, nskip: nskip0, skipped };
 }
@@ -844,7 +749,7 @@ export async function farmakoApi(request, env, a, path, url, body, M) {
   try {
     if (path.startsWith("admin/")) { if (!a.admin) return err("Khusus admin.", 403); return await admin(db, a, path.slice(6), qp, body, M, t, env); }
 
-    if (path === "meta") return J({ fields: FIELDS, kinds: CAT_KINDS, itypes: ITYPES, modes: Object.fromEntries(Object.entries(MODES).map(([k, v]) => [k, { n: v.n, d: v.d }])), diffs: DIFF, status: STATUS_ID, sections: SECTIONS, free: FREE_TECH });
+    if (path === "meta") return J({ fields: FIELDS, kinds: CAT_KINDS, itypes: ITYPES, status: STATUS_ID, sections: SECTIONS, free: FREE_TECH });
 
     if (path === "home") {
       const one = async (s, ...p) => (await db.prepare(s).bind(...p).first()) || {};
@@ -861,7 +766,7 @@ export async function farmakoApi(request, env, a, path, url, body, M) {
       const topCats = [...idx.values()].filter((x) => x.parent_id === 0 && x.all.size > 0).sort((x, y) => y.all.size - x.all.size).slice(0, 8).map(catOut);
       return J({ counts: { drugs: c.drugs, materials: c.mats, interactions: c.inters, categories: cats }, recent, saved, progress: { done: pr.done, total: c.mats }, topCats });
     }
-    if (path === "suggest") return J(await suggest(db, a, qp("q"), { s: ["drug", "cat", "material", "game"].includes(qp("scope")) ? qp("scope") : "all", admin: qp("adm") === "1" }));
+    if (path === "suggest") return J(await suggest(db, a, qp("q"), { s: ["drug", "cat", "material"].includes(qp("scope")) ? qp("scope") : "all", admin: qp("adm") === "1" }));
 
     if (path === "cats") {
       const idx = await catIndex(db), kind = qp("kind"), parent = qp("parent"), q = lc(qp("q"));
@@ -874,8 +779,8 @@ export async function farmakoApi(request, env, a, path, url, body, M) {
       const idx = await catIndex(db), c = idx.get(int(path.slice(4))); if (!c) return err("Kategori tidak ditemukan.", 404);
       const ids = [...c.all].slice(0, 300), drugs = await byIds(db, (q) => `SELECT id, generic, pharm_class, ther_class, summary, status FROM fm_drugs d WHERE ${pubWhere} AND id IN (${q}) ORDER BY generic`, ids);
       const names = await drugNames(db, drugs.map((d) => d.id));
-      const G = await gameFacts(db);
-      const rows = drugs.sort((x, y) => x.generic.localeCompare(y.generic)).map((d) => ({ ...drugRow(d, names.get(d.id)), moa: (G.F.moa.get(d.id) || {}).v || "", ind: (G.F.indications.get(d.id) || {}).v || "" }));
+      const G = await briefFacts(db);
+      const rows = drugs.sort((x, y) => x.generic.localeCompare(y.generic)).map((d) => ({ ...drugRow(d, names.get(d.id)), moa: G.moa.get(d.id) || "", ind: G.indications.get(d.id) || "" }));
       const mats = (await db.prepare("SELECT id, title FROM fm_materials WHERE status = 'published' AND cat_id = ? ORDER BY sort, title").bind(c.id).all()).results;
       const crumbs = []; for (let p = idx.get(c.parent_id); p; p = idx.get(p.parent_id)) crumbs.unshift({ id: p.id, name: p.name });
       return J({ cat: catOut(c), crumbs, kids: c.kids.filter((k) => k.all.size > 0).sort((x, y) => x.sort - y.sort || x.name.localeCompare(y.name)).map(catOut), drugs: rows, total: c.all.size, materials: mats });
@@ -904,7 +809,7 @@ export async function farmakoApi(request, env, a, path, url, body, M) {
       const rel = new Set(); for (const c of cats.filter((c) => c.kind !== "classification").slice(0, 3)) { const x = (await catIndex(db)).get(c.id); if (x) x.all.forEach((i) => { if (i !== id && !same.some((y) => y.id === i)) rel.add(i); }); }
       const related = rel.size ? await byIds(db, (q) => `SELECT id, generic FROM fm_drugs d WHERE ${pubWhere} AND id IN (${q}) ORDER BY generic`, [...rel].slice(0, 40)) : [];
       const bm = await db.prepare("SELECT 1 x FROM fm_bookmarks WHERE u = ? AND kind = 'drug' AND ref = ?").bind(u, id).first();
-      await db.prepare("INSERT INTO fm_recent (u, kind, ref, t) VALUES (?, 'drug', ?, ?) ON CONFLICT(u, kind, ref) DO UPDATE SET t = excluded.t").bind(u, id, t).run();
+      await db.prepare("INSERT INTO fm_recent (u, kind, ref, t) VALUES (?, 'drug', ?, ?) ON CONFLICT(u, kind, ref) DO UPDATE SET t = excluded.t WHERE fm_recent.t < excluded.t - 600000").bind(u, id, t).run();
       const irows = (await db.prepare("SELECT * FROM fm_inter WHERE status = 'published' AND (drug_a = ? OR drug_b = ?) ORDER BY updated DESC LIMIT 400").bind(id, id).all()).results;
       const oid = uniq(irows.map((r) => (r.drug_a === id ? r.drug_b : r.drug_a)).filter((x) => x > 0)), om = new Map();
       for (const part of chunk(oid, 90)) for (const x of (await db.prepare("SELECT id, generic FROM fm_drugs WHERE id IN (" + inList(part.length) + ")").bind(...part).all()).results) om.set(x.id, x.generic);
@@ -937,7 +842,7 @@ export async function farmakoApi(request, env, a, path, url, body, M) {
     if (path.startsWith("material/")) {
       const id = int(path.slice(9)), m = await db.prepare("SELECT * FROM fm_materials WHERE id = ? AND status = 'published'").bind(id).first(); if (!m) return err("Materi tidak ditemukan atau belum dipublikasikan.", 404);
       const p = await db.prepare("SELECT done FROM fm_progress WHERE u = ? AND mat_id = ?").bind(u, id).first(), b = await db.prepare("SELECT 1 x FROM fm_bookmarks WHERE u = ? AND kind = 'material' AND ref = ?").bind(u, id).first();
-      await db.prepare("INSERT INTO fm_recent (u, kind, ref, t) VALUES (?, 'material', ?, ?) ON CONFLICT(u, kind, ref) DO UPDATE SET t = excluded.t").bind(u, id, t).run();
+      await db.prepare("INSERT INTO fm_recent (u, kind, ref, t) VALUES (?, 'material', ?, ?) ON CONFLICT(u, kind, ref) DO UPDATE SET t = excluded.t WHERE fm_recent.t < excluded.t - 600000").bind(u, id, t).run();
       const rel = (await db.prepare("SELECT id, title FROM fm_materials WHERE status = 'published' AND id <> ? AND (cat_id = ? OR (general = 1 AND ? = 1)) ORDER BY sort LIMIT 6").bind(id, m.cat_id, m.general).all()).results;
       return J({ id: m.id, title: m.title, cat_id: m.cat_id, general: m.general, body: jparse(m.body, {}), refs: jparse(m.refs, []), src: m.src, sid: m.sid, updated: m.updated, done: !!(p && p.done), bookmarked: !!b, related: rel });
     }
@@ -977,42 +882,6 @@ export async function farmakoApi(request, env, a, path, url, body, M) {
       return J({ map, need, provider: !!trProvider(env) });
     }
     if (path === "tr/do" && M === "POST") { const ent = body.ent === "inter" ? "inter" : "fact", field = ent === "inter" ? clip(body.field, 20) : "value"; if (ent === "inter" && !TR_INTER.includes(field)) return err("Bidang tidak valid."); const r = await trDo(db, env, ent, int(body.ref), field, { u, admin: false }); return r.err ? err(r.err, r.s || 400) : J(r); }
-    // ----- game -----
-    if (path === "game/cats") return J({ cats: await gameCounts(db), modes: Object.fromEntries(Object.entries(MODES).map(([k, v]) => [k, { n: v.n, d: v.d }])), diffs: DIFF });
-    if (path === "game/start" && M === "POST") {
-      const mode = MODES[body.mode] ? body.mode : "", diff = DIFF[int(body.diff)] ? int(body.diff) : 0, n = [5, 10, 15, 20].includes(int(body.n)) ? int(body.n) : 0;
-      const cats = uniq((Array.isArray(body.cats) ? body.cats : []).map((x) => int(x)).filter((x) => x > 0)).slice(0, 20);
-      if (!cats.length) return err("Pilih kategori terlebih dahulu."); if (!mode || !diff || !n) return err("Lengkapi mode, tingkat kesulitan, dan jumlah soal.");
-      const qs = await buildQuestions(db, cats, mode, diff, n);
-      if (qs.length < Math.min(n, 3)) return err("Soal terverifikasi untuk pilihan ini belum cukup. Pilih kategori/mode lain, atau minta admin menambah & mempublikasikan data.", 409, { got: qs.length });
-      const sid = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
-      await db.prepare("INSERT INTO fm_game (id, u, cats, mode, diff, total, snap, started, last_t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(sid, u, cats.join(","), mode, diff, qs.length, JSON.stringify(qs), t, t).run();
-      return J({ sid, total: qs.length, sec: DIFF[diff].sec, short: qs.length < n, questions: qs.map((q) => ({ q: q.q, opts: q.opts })) });
-    }
-    if (path === "game/answer" && M === "POST") {
-      const g = await db.prepare("SELECT * FROM fm_game WHERE id = ? AND u = ?").bind(clip(body.sid, 40), u).first(); if (!g || g.status !== "active") return err("Sesi tidak aktif.", 404);
-      const snap = jparse(g.snap, []), res = jparse(g.res, []), i = int(body.idx, -1);
-      if (i < 0 || i >= snap.length) return err("Soal tidak valid."); if (res[i]) return err("Soal ini sudah dijawab.", 409);
-      const q = snap[i], ch = body.choice == null ? null : int(body.choice, -1), limit = DIFF[g.diff].sec * 1000;
-      const ms = Math.max(0, Math.min(int(body.ms, limit), t - g.last_t + 500, limit));
-      const right = ch != null && ch >= 0 && ch < q.opts.length && q.opts[ch] === q.correct;
-      let streak = right ? g.streak + 1 : 0, gain = 0;
-      if (right) gain = DIFF[g.diff].base + Math.round(DIFF[g.diff].base * 0.5 * (1 - ms / limit)) + Math.min(streak - 1, 5) * 10;
-      res[i] = { ch, ok: right ? 1 : 0, ms, gain };
-      const done = res.filter(Boolean).length >= snap.length;
-      await db.prepare("UPDATE fm_game SET res = ?, cur = ?, score = score + ?, correct = correct + ?, streak = ?, best_streak = MAX(best_streak, ?), last_t = ?, status = ?, fin = ?, dur = ? WHERE id = ?").bind(JSON.stringify(res), res.filter(Boolean).length, gain, right ? 1 : 0, streak, streak, t, done ? "done" : "active", done ? t : null, done ? t - g.started : 0, g.id).run();
-      return J({ ok: right, correct: q.correct, expl: q.expl, src: q.src, sid: q.sid, gain, score: g.score + gain, streak, done });
-    }
-    if (path === "game/result") {
-      const g = await db.prepare("SELECT * FROM fm_game WHERE id = ? AND u = ?").bind(clip(qp("sid"), 40), u).first(); if (!g) return err("Hasil tidak ditemukan.", 404);
-      const snap = jparse(g.snap, []), res = jparse(g.res, []);
-      return J({ sid: g.id, mode: g.mode, diff: g.diff, status: g.status, total: g.total, score: g.score, correct: g.correct, best_streak: g.best_streak, dur: g.dur, fin: g.fin, review: snap.map((q, i) => ({ q: q.q, correct: q.correct, expl: q.expl, src: q.src, sid: q.sid, chosen: res[i] && res[i].ch != null ? q.opts[res[i].ch] : null, ok: !!(res[i] && res[i].ok), answered: !!res[i] })) });
-    }
-    if (path === "game/history") {
-      const rows = (await db.prepare("SELECT id, mode, diff, total, score, correct, best_streak, fin FROM fm_game WHERE u = ? AND status = 'done' ORDER BY fin DESC LIMIT 30").bind(u).all()).results;
-      const best = await db.prepare("SELECT MAX(score) s FROM fm_game WHERE u = ? AND status = 'done'").bind(u).first();
-      return J({ rows, best: best ? best.s : 0 });
-    }
     return err("Tidak ditemukan.", 404);
   } catch (e) { console.error("farmako", path, e); return err("Terjadi kesalahan pada server Farmakologi." + (a.admin ? " Detail: " + clip(e && e.message, 220) : ""), 500); }
 }
@@ -1028,7 +897,7 @@ async function admin(db, a, p, qp, body, M, t, env) {
     const one = async (s) => (await db.prepare(s).first()) || {};
     const d = await one("SELECT COUNT(*) n, SUM(status='published') pub, SUM(status='pending') pen, SUM(status='draft') dr, SUM(status='verified') ver FROM fm_drugs");
     const src = (await db.prepare("SELECT s.code, s.name, s.url, s.descr, s.enabled, s.last_sync, s.note, (SELECT COUNT(*) FROM fm_drug_xref x WHERE x.src = s.code) xr, (SELECT COUNT(*) FROM fm_drug_facts f WHERE f.src = s.code) facts, (SELECT COUNT(*) FROM fm_inter i WHERE i.src = s.code) inters FROM fm_sources s ORDER BY s.name").all()).results;
-    const q = await one("SELECT (SELECT COUNT(*) FROM fm_inter) i, (SELECT COUNT(*) FROM fm_inter WHERE status='published') ip, (SELECT COUNT(*) FROM fm_materials) m, (SELECT COUNT(*) FROM fm_materials WHERE status='published') mp, (SELECT COUNT(*) FROM fm_questions) q, (SELECT COUNT(*) FROM fm_categories) c, (SELECT COUNT(*) FROM fm_drug_facts WHERE pending IS NOT NULL) pend, (SELECT COUNT(*) FROM fm_usul WHERE status = 'pending') usul, (SELECT COUNT(*) FROM fm_game WHERE status='done') games");
+    const q = await one("SELECT (SELECT COUNT(*) FROM fm_inter) i, (SELECT COUNT(*) FROM fm_inter WHERE status='published') ip, (SELECT COUNT(*) FROM fm_materials) m, (SELECT COUNT(*) FROM fm_materials WHERE status='published') mp, (SELECT COUNT(*) FROM fm_categories) c, (SELECT COUNT(*) FROM fm_drug_facts WHERE pending IS NOT NULL) pend, (SELECT COUNT(*) FROM fm_usul WHERE status = 'pending') usul");
     const st = (await db.prepare("SELECT src, COUNT(*) n, SUM(ok = 1) good, SUM(ok = 2) nf, SUM(ok = 0) bad FROM fm_sync_state GROUP BY src").all()).results, act = (await db.prepare("SELECT COUNT(*) n FROM fm_drugs WHERE active = 1").first()).n;
     const metas = Object.fromEntries((await db.prepare("SELECT k, v FROM fm_meta WHERE k LIKE 'auto:%' OR k IN ('cron_batch','refresh_days')").all()).results.map((x) => [x.k, x.v]));
     for (const s2 of src) { const z = st.find((x) => x.src === s2.code); s2.can_sync = !!SYNCERS[s2.code]; s2.auto = metas["auto:" + s2.code] === "1"; s2.synced = z ? z.n : 0; s2.good = z ? z.good : 0; s2.notfound = z ? z.nf : 0; s2.bad = z ? z.bad : 0; }
@@ -1173,22 +1042,10 @@ async function admin(db, a, p, qp, body, M, t, env) {
   if (p === "inter/del" && M === "POST") { const id = int(body.id); await db.batch([db.prepare("DELETE FROM fm_inter_members WHERE inter_id = ?").bind(id), db.prepare("DELETE FROM fm_inter WHERE id = ?").bind(id)]); await audit(db, u, "interaksi.hapus", "inter", id, ""); return J({ ok: 1 }); }
   if (p === "inter/approve" && M === "POST") { const r = await db.prepare("SELECT * FROM fm_inter WHERE id = ?").bind(int(body.id)).first(); if (!r || !r.pending) return err("Tidak ada pembaruan tertunda.", 404); if (!body.reject) { const n = jparse(r.pending, {}); await db.prepare("UPDATE fm_inter SET severity = ?, mechanism = ?, effect = ?, management = ?, evidence = ?, sid = ?, updated = ? WHERE id = ?").bind(clip(n.severity, 40), clip(n.mechanism, 3000), clip(n.effect, 3000), clip(n.management, 3000), clip(n.evidence, 3000), clip(n.sid, 80), t, r.id).run(); } await db.prepare("UPDATE fm_inter SET pending = NULL WHERE id = ?").bind(r.id).run(); await audit(db, u, body.reject ? "interaksi.tolak" : "interaksi.setujui", "inter", r.id, ""); return J({ ok: 1 }); }
 
-  // soal manual
-  if (p === "qs" && M === "GET") { const rows = (await db.prepare("SELECT * FROM fm_questions ORDER BY updated DESC LIMIT 300").all()).results; return J({ rows }); }
-  if (p === "q" && M === "POST") {
-    const q = clip(body.q, 1000), opts = ["a", "b", "c", "d"].map((k) => clip(body[k], 300)), ans = clip(body.ans, 1).toUpperCase();
-    if (!q || opts.filter(Boolean).length < 2) return err("Isi soal dan minimal dua pilihan."); if (!"ABCD".includes(ans) || !opts["ABCD".indexOf(ans)]) return err("Kunci jawaban harus salah satu pilihan yang terisi.");
-    const f = [int(body.cat_id), MODES[body.mode] ? body.mode : "mixed", [1, 2, 3].includes(int(body.diff)) ? int(body.diff) : 2, q, ...opts, ans, clip(body.expl, 3000), clip(body.src, 20) || "manual", clip(body.sid, 80), stOf(body.status)];
-    if (body.id) await db.prepare("UPDATE fm_questions SET cat_id = ?, mode = ?, diff = ?, q = ?, a = ?, b = ?, c = ?, d = ?, ans = ?, expl = ?, src = ?, sid = ?, status = ?, updated = ? WHERE id = ?").bind(...f, t, int(body.id)).run();
-    else await db.prepare("INSERT INTO fm_questions (cat_id, mode, diff, q, a, b, c, d, ans, expl, src, sid, status, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(...f, t, t).run();
-    dirty(); await audit(db, u, "soal.simpan", "q", int(body.id), q.slice(0, 80)); return J({ ok: 1 });
-  }
-  if (p === "q/del" && M === "POST") { await db.prepare("DELETE FROM fm_questions WHERE id = ?").bind(int(body.id)).run(); dirty(); return J({ ok: 1 }); }
-
   // status massal: berdasarkan daftar ID ATAU filter (sumber + status sekarang)
   if (p === "status" && M === "POST") {
     const to = stOf(body.to, ""); if (!to) return err("Status tujuan tidak valid.");
-    const tb = { drug: "fm_drugs", inter: "fm_inter", material: "fm_materials", q: "fm_questions" }[body.ent]; if (!tb) return err("Jenis data tidak valid.");
+    const tb = { drug: "fm_drugs", inter: "fm_inter", material: "fm_materials" }[body.ent]; if (!tb) return err("Jenis data tidak valid.");
     const ver = tb === "fm_drugs" || tb === "fm_inter" ? ", verified_at = CASE WHEN ? IN ('verified','published') THEN ? ELSE verified_at END" : ""; const vb = ver ? [to, t] : [];
     let n = 0;
     if (Array.isArray(body.ids) && body.ids.length) { for (const part of chunk(body.ids.map((x) => int(x)).filter(Boolean).slice(0, 500), 60)) { const r = await db.prepare(`UPDATE ${tb} SET status = ?, updated = ?${ver} WHERE id IN (${inList(part.length)})`).bind(to, t, ...vb, ...part).run(); n += r.meta.changes; } }
@@ -1205,7 +1062,7 @@ async function admin(db, a, p, qp, body, M, t, env) {
     const ent = (Array.isArray(body.ent) && body.ent.length ? body.ent : ["drug", "inter"]).map((x) => clip(x, 12));
     const out = {};
     for (const e of ent) {
-      const tb = { drug: "fm_drugs", inter: "fm_inter", material: "fm_materials", q: "fm_questions" }[e];
+      const tb = { drug: "fm_drugs", inter: "fm_inter", material: "fm_materials" }[e];
       if (!tb) continue;
       const ver = tb === "fm_drugs" || tb === "fm_inter" ? ", verified_at = COALESCE(verified_at, ?)" : "";
       const r = await db.prepare("UPDATE " + tb + " SET status = 'published', updated = ?" + ver + " WHERE status <> 'published'").bind(...(ver ? [t, t] : [t])).run();

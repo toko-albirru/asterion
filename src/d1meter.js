@@ -51,7 +51,7 @@ async function ensure(db) {
 }
 // disimpan di akhir permintaan; satu baris tulis saja
 export async function flushUsage(db) {
-  db = base(db); if (!db || (!pend.w && pend.r < 300)) return; // baca kecil ditumpuk dulu di memori: tidak menulis 1 baris per kunjungan
+  db = base(db); if (!db || (pend.w < 20 && pend.r < 300)) return; // baca kecil ditumpuk dulu di memori: tidak menulis 1 baris per kunjungan
   const p = pend; pend = { day: day(), r: 0, w: 0 };
   try {
     await ensure(db);
