@@ -3,7 +3,6 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-10-01",
   "keep_vars": true,
-  "triggers": { "crons": ["*/30 * * * *"] },
   "ai": { "binding": "AI" },
   "assets": {
     "directory": "./public",

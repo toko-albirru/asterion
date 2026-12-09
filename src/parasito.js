@@ -1,5 +1,5 @@
 // ASTERION — PARASITOLOGI (backend). Dipanggil dari worker.js: /api/parasito/*
-// Prinsip sama dengan Farmakologi: tidak ada isi yang dikarang. Semua teks berasal dari sinkronisasi sumber publik
+// Prinsip: tidak ada isi yang dikarang. Semua teks berasal dari sinkronisasi sumber publik
 // (CDC DPDx, halaman CDC Parasites, NCBI Taxonomy) atau entri admin, selalu membawa sumber (src + URL), tanggal,
 // dan status (draft → pending → verified → published). Mahasiswa HANYA melihat data berstatus "published".
 // Tidak ada kuis di modul ini.
@@ -187,7 +187,7 @@ export function parseTaxXml(x) {
 async function xf(url, host, accept) {
   const u = new URL(url); if (u.protocol !== "https:" || u.hostname !== host) throw new Error("host tidak diizinkan");
   const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 15000);
-  try { const r = await fetch(url, { signal: ac.signal, headers: { accept: accept || "text/html", "user-agent": "asterion-parasito/1.0 (edukasi FK; kontak admin situs)" } }); if (r.status === 404) return null; if (!r.ok) throw new Error("HTTP " + r.status); return await r.text(); }
+  try { const r = await fetch(url, { signal: ac.signal, headers: { accept: accept || "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8", "accept-language": "en-US,en;q=0.9", "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 AsterionEdu/1.0" } }); if (r.status === 404) return null; if (!r.ok) throw new Error("HTTP " + r.status + (r.status === 403 ? " (ditolak server sumber)" : "")); return await r.text(); }
   finally { clearTimeout(tm); }
 }
 const short = (v) => { const s = String(v || "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim(); const m = s.match(/^(.{20,300}?[.!?])(\s|$)/); return m ? m[1] : s.slice(0, 280); };
@@ -212,9 +212,9 @@ async function setNames(db, id, list, src) { // list: [{n,k}]
 }
 
 // ======================= SINKRONISASI =======================
-async function syncDpdx(db, env, e) {
+async function syncDpdx(db, env, e, pre) {
   if (!e.dpdx_url) return { ok: 2, msg: "tidak ada URL DPDx" };
-  const html = await xf(e.dpdx_url, HOSTS.cdc); if (!html) return { ok: 2, msg: "halaman DPDx tidak ditemukan (404)" };
+  const html = pre != null ? pre : await xf(e.dpdx_url, HOSTS.cdc); if (!html) return { ok: 2, msg: "halaman DPDx tidak ditemukan (404)" };
   const r = parseDpdx(html, e.dpdx_url), got = Object.keys(r.facts); if (!got.length) return { ok: 2, msg: "halaman terbaca tetapi tidak ada bagian dikenal — struktur halaman mungkin berubah" };
   const pub = e.status === "published", fx = await saveFacts(db, e.id, r.facts, "cdc_dpdx", e.dpdx_url, r.reviewed, pub), st = [];
   const sum = r.facts.causal ? short(r.facts.causal) : "";
@@ -224,9 +224,9 @@ async function syncDpdx(db, env, e) {
   if (st.length) await db.batch(st);
   return { ok: 1, msg: "ok · bidang: " + got.join(", ") + (r.treatUrl ? " · tautan terapi ditemukan" : "") + (fx.pend ? " · " + fx.pend + " pembaruan menunggu persetujuan" : "") };
 }
-async function syncWeb(db, env, e, src) {
+async function syncWeb(db, env, e, src, pre) {
   const url = src === "cdc_hcp" ? e.hcp_url : e.cdc_url; if (!url) return { ok: 2, msg: "belum ada tautan " + (src === "cdc_hcp" ? "halaman klinis (hcp)" : "halaman CDC") + " — jalankan sinkron DPDx/CDC dulu atau isi manual" };
-  const html = await xf(cdcUrl(url, url), HOSTS.cdc); if (!html) return { ok: 2, msg: "halaman tidak ditemukan (404)" };
+  const html = pre != null ? pre : await xf(cdcUrl(url, url), HOSTS.cdc); if (!html) return { ok: 2, msg: "halaman tidak ditemukan (404)" };
   const r = parseCdcWeb(html, url), got = Object.keys(r.facts); if (!got.length) return { ok: 2, msg: "tidak ada bagian dikenal pada halaman" };
   const fx = await saveFacts(db, e.id, r.facts, src, url, r.reviewed, e.status === "published");
   if (src === "cdc_web" && r.hcpUrl) await db.prepare("UPDATE ps_entries SET hcp_url = ? WHERE id = ? AND hcp_url = ''").bind(r.hcpUrl, e.id).run();
@@ -250,19 +250,10 @@ async function syncNcbi(db, env, e) {
   }
   return { ok: 2, msg: "tidak ditemukan di NCBI Taxonomy: " + q.join(", ") };
 }
-export async function syncOne(db, env, e, src, u) {
-  let r; try { r = src === "cdc_dpdx" ? await syncDpdx(db, env, e) : src === "ncbi" ? await syncNcbi(db, env, e) : await syncWeb(db, env, e, src); } catch (x) { r = { ok: 0, msg: "gagal: " + clip(x && x.message, 120) }; }
+export async function syncOne(db, env, e, src, u, pre) {
+  let r; try { r = src === "cdc_dpdx" ? await syncDpdx(db, env, e, pre) : src === "ncbi" ? await syncNcbi(db, env, e) : await syncWeb(db, env, e, src, pre); } catch (x) { r = { ok: 0, msg: "gagal: " + clip(x && x.message, 120) }; }
   try { await db.prepare("INSERT INTO ps_sync_state (entry_id, src, t, ok, msg) VALUES (?, ?, ?, ?, ?) ON CONFLICT(entry_id, src) DO UPDATE SET t = excluded.t, ok = excluded.ok, msg = excluded.msg").bind(e.id, src, Date.now(), r.ok, clip(r.msg, 300)).run(); } catch { /* status tak tercatat */ }
   return { id: e.id, name: e.name, src, ok: r.ok, r: r.msg };
-}
-
-// ======================= tautan ke Farmakologi (opsional) =======================
-async function relatedDrugs(db, text) {
-  try {
-    const words = uniq((String(text).toLowerCase().match(/[a-z][a-z-]{4,}/g) || [])).slice(0, 320), out = new Map();
-    for (const part of chunk(words, 80)) for (const r of (await db.prepare(`SELECT DISTINCT d.id, d.generic FROM fm_drug_names n JOIN fm_drugs d ON d.id = n.drug_id WHERE d.status = 'published' AND d.active = 1 AND n.name_lc IN (${inList(part.length)})`).bind(...part).all()).results) out.set(r.id, r.generic);
-    return [...out].map(([id, name]) => ({ id, name })).slice(0, 12);
-  } catch { return []; } // tabel Farmakologi belum ada
 }
 
 // ======================= API =======================
@@ -308,8 +299,7 @@ export async function parasitoApi(request, env, a, path, url, body, M) {
       const same = e.grp ? (await db.prepare(`SELECT e.id, e.name FROM ps_entries e WHERE ${pub} AND e.grp = ? AND e.id <> ? ORDER BY e.name_lc LIMIT 14`).bind(e.grp, id).all()).results : [];
       const bm = await db.prepare("SELECT 1 x FROM ps_bookmarks WHERE u = ? AND ref = ?").bind(u, id).first();
       await db.prepare("INSERT INTO ps_recent (u, ref, t) VALUES (?, ?, ?) ON CONFLICT(u, ref) DO UPDATE SET t = excluded.t WHERE ps_recent.t < excluded.t - 600000").bind(u, id, t).run();
-      const drugs = await relatedDrugs(db, facts.filter((f) => f.field === "treatment").map((f) => f.value).join("\n"));
-      return J({ entry: { id: e.id, name: e.name, grp: e.grp, summary: e.summary, taxon_id: e.taxon_id, lineage: e.lineage, dpdx_url: e.dpdx_url, cdc_url: e.cdc_url, hcp_url: e.hcp_url, updated: e.updated, status: e.status }, names, facts, same, drugs, bookmarked: !!bm });
+      return J({ entry: { id: e.id, name: e.name, grp: e.grp, summary: e.summary, taxon_id: e.taxon_id, lineage: e.lineage, dpdx_url: e.dpdx_url, cdc_url: e.cdc_url, hcp_url: e.hcp_url, updated: e.updated, status: e.status }, names, facts, same, bookmarked: !!bm });
     }
     if (path === "compare") {
       const out = []; for (const id of [int(qp("a")), int(qp("b"))]) {
@@ -330,7 +320,7 @@ export async function parasitoApi(request, env, a, path, url, body, M) {
 // ---------- ADMIN ----------
 async function admin(db, a, p, qp, body, M, t, env) {
   const u = a.u, PS = 30, pg = Math.max(0, int(qp("pg"))), stOf = (v, d = "draft") => (STATUS.includes(v) ? v : d);
-  if (M === "POST" && ["sync-all", "sync", "index/save"].includes(p)) { const d1 = await usage(db, env); if (d1.blocked) return err(blockMsg(d1), 423, { d1 }); }
+  if (M === "POST" && ["sync-all", "sync", "index/save", "ingest"].includes(p)) { const d1 = await usage(db, env); if (d1.blocked) return err(blockMsg(d1), 423, { d1 }); }
   if (p === "d1") return J(await usage(db, env));
   if (p === "stats") {
     const one = async (s) => (await db.prepare(s).first()) || {};
@@ -381,7 +371,7 @@ async function admin(db, a, p, qp, body, M, t, env) {
     const to = stOf(body.to, ""); if (!to) return err("Status tujuan tidak valid."); let n = 0;
     const ver = ", verified_at = CASE WHEN ? IN ('verified','published') THEN ? ELSE verified_at END";
     if (Array.isArray(body.ids) && body.ids.length) { for (const part of chunk(body.ids.map((x) => int(x)).filter(Boolean).slice(0, 500), 60)) n += (await db.prepare(`UPDATE ps_entries SET status = ?, updated = ?${ver} WHERE id IN (${inList(part.length)})`).bind(to, t, to, t, ...part).run()).meta.changes; }
-    else if (body.all) n = (await db.prepare(`UPDATE ps_entries SET status = ?, updated = ?${ver} WHERE status <> ? AND active = 1`).bind(to, t, to, t, to).run()).meta.changes;
+    else if (body.all) n = (await db.prepare(`UPDATE ps_entries SET status = ?, updated = ?${ver} WHERE status <> ? AND active = 1${body.with_facts ? " AND id IN (SELECT entry_id FROM ps_facts)" : ""}`).bind(to, t, to, t, to).run()).meta.changes;
     else return err("Pilih data atau 'semua' terlebih dahulu.");
     await audit(db, u, "status.massal", "entry", 0, `${n} data → ${to}`); return J({ n });
   }
@@ -404,6 +394,29 @@ async function admin(db, a, p, qp, body, M, t, env) {
     if (body.last) await db.prepare("INSERT INTO ps_sync_log (t, u, src, act, ok, n_in, n_up, n_skip, msg) VALUES (?, ?, 'cdc_dpdx', 'impor daftar A-Z', 1, ?, ?, 0, ?)").bind(t, u, int(body.tot_in) + neu.length, int(body.tot_up) + (pages.length - neu.length), "https://www.cdc.gov/dpdx/az.html").run();
     await db.prepare("UPDATE ps_sources SET last_sync = ? WHERE code = 'cdc_dpdx'").bind(t).run();
     return J({ nin: neu.length, nup: pages.length - neu.length });
+  }
+  // ----- jalur "unduh dari komputer admin": CDC sering menolak (403) server Cloudflare, jadi halaman diunduh di komputer admin lalu dikirim ke sini -----
+  if (p === "index/parse" && M === "POST") { // hanya mengurai; tidak menulis
+    const pages = parseAZ(String(body.html || "").slice(0, 4e6)); if (!pages.length) return err("Tidak ada entri terbaca dari halaman A–Z — struktur halaman CDC mungkin berubah.", 422);
+    return J({ pages });
+  }
+  if (p === "ingest-plan" && M === "POST") { // daftar (entri × sumber) yang perlu diunduh + URL-nya
+    const src = body.src, col = { cdc_dpdx: "dpdx_url", cdc_web: "cdc_url", cdc_hcp: "hcp_url" }[src]; if (!col) return err("Sumber tidak valid.");
+    const days = Math.max(1, int(body.days, 30)), now = Date.now(), DAY = 864e5;
+    if (!(await db.prepare("SELECT 1 x FROM ps_sources WHERE code = ? AND enabled = 1").bind(src).first())) return J({ items: [] });
+    const st = new Map((await db.prepare("SELECT entry_id, t, ok FROM ps_sync_state WHERE src = ?").bind(src).all()).results.map((x) => [x.entry_id, x])), items = [];
+    for (const r of (await db.prepare(`SELECT id, name, ${col} AS url FROM ps_entries WHERE active = 1 AND ${col} <> '' ORDER BY name_lc LIMIT 3000`).all()).results) {
+      const z = st.get(r.id), url = cdcUrl(r.url, "https://www.cdc.gov/"); if (!url) continue;
+      if (!body.force && z && now - z.t < (z.ok === 0 || (z.ok === 2 && src !== "cdc_dpdx") ? DAY : days * DAY)) continue;
+      items.push({ id: r.id, name: r.name, url });
+    }
+    return J({ items });
+  }
+  if (p === "ingest" && M === "POST") { // html = isi halaman CDC (kosong = halaman 404)
+    const src = body.src; if (!["cdc_dpdx", "cdc_web", "cdc_hcp"].includes(src)) return err("Sumber tidak valid.");
+    const e = await db.prepare("SELECT * FROM ps_entries WHERE id = ? AND active = 1").bind(int(body.id)).first(); if (!e) return err("Data tidak ditemukan.", 404);
+    const html = String(body.html || "").slice(0, 4e6); if (html && html.length < 60) return err("Isi halaman terlalu pendek.", 422);
+    return J(await syncOne(db, env, e, src, u, html));
   }
   if (p === "test-source" && M === "POST") {
     const src = body.src; if (!SYNC_ORDER.includes(src)) return J({ ok: false, msg: "Sumber ini tidak punya sinkron langsung." }); const t0 = Date.now();

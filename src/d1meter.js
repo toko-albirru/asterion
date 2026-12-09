@@ -1,6 +1,6 @@
 // Penghitung pemakaian D1 per hari (UTC, sama dengan reset kuota Cloudflare = 07.00 WIB).
 // Setiap kueri lewat env.DB dihitung dari meta hasilnya (rows_read / rows_written; adaptor Node hanya punya
-// "changes"), lalu disimpan SEKALI per permintaan ke tabel d1_usage. Sinkron/impor farmakologi direm saat
+// "changes"), lalu disimpan SEKALI per permintaan ke tabel d1_usage. Sinkron/impor parasitologi direm saat
 // pemakaian sudah melewati D1_WARN (bawaan 50%) dari batas harian, jauh sebelum Cloudflare memblokir.
 const LIM = (env) => ({
   r: num(env.D1_DAY_READS, 5_000_000), // paket gratis: 5 juta baris dibaca / hari
