@@ -1,5 +1,5 @@
 // ASTERION — PARASITOLOGI (backend). Dipanggil dari worker.js: /api/parasito/*
-// Prinsip sama dengan Farmakologi: tidak ada isi yang dikarang. Semua teks berasal dari sinkronisasi sumber publik
+// Prinsip: tidak ada isi yang dikarang. Semua teks berasal dari sinkronisasi sumber publik
 // (CDC DPDx, halaman CDC Parasites, NCBI Taxonomy) atau entri admin, selalu membawa sumber (src + URL), tanggal,
 // dan status (draft → pending → verified → published). Mahasiswa HANYA melihat data berstatus "published".
 // Tidak ada kuis di modul ini.
@@ -256,15 +256,6 @@ export async function syncOne(db, env, e, src, u, pre) {
   return { id: e.id, name: e.name, src, ok: r.ok, r: r.msg };
 }
 
-// ======================= tautan ke Farmakologi (opsional) =======================
-async function relatedDrugs(db, text) {
-  try {
-    const words = uniq((String(text).toLowerCase().match(/[a-z][a-z-]{4,}/g) || [])).slice(0, 320), out = new Map();
-    for (const part of chunk(words, 80)) for (const r of (await db.prepare(`SELECT DISTINCT d.id, d.generic FROM fm_drug_names n JOIN fm_drugs d ON d.id = n.drug_id WHERE d.status = 'published' AND d.active = 1 AND n.name_lc IN (${inList(part.length)})`).bind(...part).all()).results) out.set(r.id, r.generic);
-    return [...out].map(([id, name]) => ({ id, name })).slice(0, 12);
-  } catch { return []; } // tabel Farmakologi belum ada
-}
-
 // ======================= API =======================
 const pub = "e.status = 'published' AND e.active = 1";
 const eRow = (e) => ({ id: e.id, name: e.name, grp: e.grp, summary: e.summary, status: e.status });
@@ -308,8 +299,7 @@ export async function parasitoApi(request, env, a, path, url, body, M) {
       const same = e.grp ? (await db.prepare(`SELECT e.id, e.name FROM ps_entries e WHERE ${pub} AND e.grp = ? AND e.id <> ? ORDER BY e.name_lc LIMIT 14`).bind(e.grp, id).all()).results : [];
       const bm = await db.prepare("SELECT 1 x FROM ps_bookmarks WHERE u = ? AND ref = ?").bind(u, id).first();
       await db.prepare("INSERT INTO ps_recent (u, ref, t) VALUES (?, ?, ?) ON CONFLICT(u, ref) DO UPDATE SET t = excluded.t WHERE ps_recent.t < excluded.t - 600000").bind(u, id, t).run();
-      const drugs = await relatedDrugs(db, facts.filter((f) => f.field === "treatment").map((f) => f.value).join("\n"));
-      return J({ entry: { id: e.id, name: e.name, grp: e.grp, summary: e.summary, taxon_id: e.taxon_id, lineage: e.lineage, dpdx_url: e.dpdx_url, cdc_url: e.cdc_url, hcp_url: e.hcp_url, updated: e.updated, status: e.status }, names, facts, same, drugs, bookmarked: !!bm });
+      return J({ entry: { id: e.id, name: e.name, grp: e.grp, summary: e.summary, taxon_id: e.taxon_id, lineage: e.lineage, dpdx_url: e.dpdx_url, cdc_url: e.cdc_url, hcp_url: e.hcp_url, updated: e.updated, status: e.status }, names, facts, same, bookmarked: !!bm });
     }
     if (path === "compare") {
       const out = []; for (const id of [int(qp("a")), int(qp("b"))]) {

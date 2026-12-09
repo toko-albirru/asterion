@@ -1,5 +1,4 @@
 // ASTERION dashboard - Cloudflare Worker (login, data, jadwal)
-import { farmakoApi, farmakoCron } from "./farmako.js";
 import { parasitoApi } from "./parasito.js";
 import { meter, flushUsage } from "./d1meter.js";
 import { aiApi } from "./ai.js";
@@ -81,17 +80,64 @@ async function auth(req, env) {
   return { u, admin, mc: !admin && !(await env.LINKS.get("u:" + u)) };
 }
 // catat kapan mahasiswa membuka web: a:NIM (metadata f = pertama, l = terakhir). Tulis paling sering 1x/12 jam agar hemat kuota KV.
-// analytics: paket dari klien → beberapa upsert harian (dibatasi agar murah di kuota tulis D1). Hari = tanggal WIB.
-function anStmts(db, u, an) {
-  if (!an || typeof an !== "object") return [];
-  const day = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10), out = [], cl = (v, n) => String(v == null ? "" : v).slice(0, n);
+// ---- cache memori per-isolate: dipakai bersama semua permintaan di isolate yang sama, TANPA menyentuh D1 ----
+// Hasilnya dibagi (jangan diubah isinya oleh pemanggil). Kedaluwarsa otomatis; memoDrop() menghapus per awalan kunci.
+const MEMO = new Map();
+let MEMO_OFF = false; // env D1_CACHE=0 mematikan semua cache memori (untuk tes / pengaman)
+function memo(key, ttl, fn) {
+  if (MEMO_OFF) return Promise.resolve().then(fn);
+  const now = Date.now(), e = MEMO.get(key);
+  if (e && e.x > now) return e.p;
+  const p = Promise.resolve().then(fn), ent = { x: now + ttl, p };
+  MEMO.set(key, ent);
+  p.catch(() => { if (MEMO.get(key) === ent) MEMO.delete(key); });
+  if (MEMO.size > 1500) for (const [k, v] of MEMO) if (v.x <= now) MEMO.delete(k);
+  return p;
+}
+function memoDrop(prefix) { for (const k of [...MEMO.keys()]) if (k.startsWith(prefix)) MEMO.delete(k); }
+
+// ---- penyangga tulis: presence & analytics ----
+// Dulu setiap ping menulis langsung ke D1 (presence + analytics per mahasiswa). Sekarang ditumpuk di memori dan ditulis
+// SEKALI per ~3 menit: presence 1 baris/mahasiswa, analytics halaman/item digabung lintas mahasiswa (belasan baris saja
+// berapa pun jumlah pengguna). Risiko: bila isolate dimatikan sebelum flush, <3 menit data analytics terakhir hilang.
+const AB = { t0: 0, pres: new Map(), usr: new Map(), pg: new Map(), it: new Map() };
+const AB_MS = 18e4;
+function abAdd(u, an) {
+  const now = Date.now(); if (!AB.t0) AB.t0 = now;
+  AB.pres.set(u, now);
+  if (!an || typeof an !== "object") return;
+  const day = new Date(now + 7 * 36e5).toISOString().slice(0, 10), cl = (v, n) => String(v == null ? "" : v).slice(0, n);
   const sec = Math.min(900, Math.max(0, Math.round(+an.sec || 0))), pv = an.pv && typeof an.pv === "object" ? an.pv : {}, it = an.it && typeof an.it === "object" ? an.it : {};
-  const pk = Object.keys(pv).filter((k) => /^[\w-]{1,24}$/.test(k)).slice(0, 10), views = pk.reduce((s, k) => s + Math.min(200, Math.max(0, +pv[k] || 0)), 0);
-  if (!sec && !views && !Object.keys(it).length) return [];
-  out.push(db.prepare("INSERT INTO an_user (day, u, sec, views, dev) VALUES (?, ?, ?, ?, ?) ON CONFLICT(day, u) DO UPDATE SET sec = sec + excluded.sec, views = views + excluded.views, dev = excluded.dev").bind(day, u, sec, views, an.dev === "m" ? "m" : "d"));
-  for (const k of pk) { const n = Math.min(200, Math.max(0, +pv[k] || 0)); if (n) out.push(db.prepare("INSERT INTO an_page (day, k, views) VALUES (?, ?, ?) ON CONFLICT(day, k) DO UPDATE SET views = views + excluded.views").bind(day, k, n)); }
-  for (const k of Object.keys(it).slice(0, 10)) { const x = it[k]; if (!Array.isArray(x)) continue; const n = Math.min(50, Math.max(0, +x[1] || 0)); if (n) out.push(db.prepare("INSERT INTO an_item (day, k, n, views) VALUES (?, ?, ?, ?) ON CONFLICT(day, k) DO UPDATE SET views = views + excluded.views, n = excluded.n").bind(day, cl(k, 120), cl(x[0], 160), n)); }
-  return out;
+  const pk = Object.keys(pv).filter((k) => /^[\w-]{1,24}$/.test(k)).slice(0, 10), views = pk.reduce((t, k) => t + Math.min(200, Math.max(0, +pv[k] || 0)), 0);
+  if (!sec && !views && !Object.keys(it).length) return;
+  const uk = day + "|" + u, o = AB.usr.get(uk) || { day, u, sec: 0, views: 0, dev: "d" };
+  o.sec += sec; o.views += views; o.dev = an.dev === "m" ? "m" : "d"; AB.usr.set(uk, o);
+  for (const k of pk) { const n = Math.min(200, Math.max(0, +pv[k] || 0)); if (!n) continue; const kk = day + "|" + k, x = AB.pg.get(kk) || { day, k, n: 0 }; x.n += n; AB.pg.set(kk, x); }
+  for (const k0 of Object.keys(it).slice(0, 10)) { const x = it[k0]; if (!Array.isArray(x)) continue; const n = Math.min(50, Math.max(0, +x[1] || 0)); if (!n) continue; const k = cl(k0, 120), kk = day + "|" + k, y = AB.it.get(kk) || { day, k, nm: "", n: 0 }; y.n += n; y.nm = cl(x[0], 160); AB.it.set(kk, y); }
+}
+const abDue = () => !!AB.t0 && (Date.now() - AB.t0 >= AB_MS || AB.pres.size >= 60);
+async function abFlush(db) {
+  if (!db || !AB.t0) return;
+  const pres = [...AB.pres], usr = [...AB.usr.values()], pg = [...AB.pg.values()], it = [...AB.it.values()];
+  AB.t0 = 0; AB.pres.clear(); AB.usr.clear(); AB.pg.clear(); AB.it.clear();
+  const st = [];
+  for (const [u, t] of pres) st.push(db.prepare("INSERT INTO run_presence (u, t) VALUES (?, ?) ON CONFLICT(u) DO UPDATE SET t = MAX(t, excluded.t)").bind(u, t));
+  for (const o of usr) st.push(db.prepare("INSERT INTO an_user (day, u, sec, views, dev) VALUES (?, ?, ?, ?, ?) ON CONFLICT(day, u) DO UPDATE SET sec = sec + excluded.sec, views = views + excluded.views, dev = excluded.dev").bind(o.day, o.u, o.sec, o.views, o.dev));
+  for (const o of pg) st.push(db.prepare("INSERT INTO an_page (day, k, views) VALUES (?, ?, ?) ON CONFLICT(day, k) DO UPDATE SET views = views + excluded.views").bind(o.day, o.k, o.n));
+  for (const o of it) st.push(db.prepare("INSERT INTO an_item (day, k, n, views) VALUES (?, ?, ?, ?) ON CONFLICT(day, k) DO UPDATE SET views = views + excluded.views, n = excluded.n").bind(o.day, o.k, o.nm, o.n));
+  try { for (let i = 0; i < st.length; i += 80) await db.batch(st.slice(i, i + 80)); } catch (e) { console.error("flush presence/analytics", e); }
+}
+// gambar soal/materi: cache edge (Cache API, aktif di domain kustom) + cache memori; tabel hanya dari daftar tetap
+async function imgServe(request, db, table, iid, extra) {
+  const c = typeof caches !== "undefined" ? caches.default : null, ck = new Request(new URL(request.url).origin + "/__img/" + table + "/" + iid);
+  try { if (c) { const h = await c.match(ck); if (h) return h; } } catch {}
+  const key = "img:" + table + ":" + iid;
+  const im = await memo(key, 6e5, async () => { const r = await db.prepare("SELECT mime, data FROM " + table + " WHERE id = ?").bind(iid).first(); return r ? { mime: r.mime, bytes: Uint8Array.from(atob(r.data), (ch) => ch.charCodeAt(0)) } : null; });
+  if (!im) { MEMO.delete(key); return new Response("", { status: 404 }); }
+  if (im.bytes.length > 1572864) MEMO.delete(key); // gambar besar tidak ditahan di memori
+  const res = new Response(im.bytes, { headers: { "content-type": im.mime, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff", ...extra } });
+  try { if (c) await c.put(ck, res.clone()); } catch {}
+  return res;
 }
 async function seen(env, u, force) {
   if (u === "admin") return;
@@ -484,10 +530,12 @@ const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(
 const sha = async (s) => b64(await crypto.subtle.digest("SHA-256", enc.encode(s))).slice(0, 32);
 const runErr = (m, s = 400, x = {}) => J({ err: m, ...x }, s);
 
-async function runSettings(db) {
-  const o = { ...RUN_SET };
-  try { for (const r of (await db.prepare("SELECT k, v FROM run_settings").all()).results) if (r.k in RUN_SET) { try { o[r.k] = JSON.parse(r.v); } catch {} } } catch {}
-  return o;
+function runSettings(db) {
+  return memo("settings", 6e4, async () => {
+    const o = { ...RUN_SET };
+    try { for (const r of (await db.prepare("SELECT k, v FROM run_settings").all()).results) if (r.k in RUN_SET) { try { o[r.k] = JSON.parse(r.v); } catch {} } } catch {}
+    return o;
+  });
 }
 const runAudit = (db, u, act, detail) => db.prepare("INSERT INTO run_audit (t, u, act, detail) VALUES (?, ?, ?, ?)").bind(Date.now(), u, act, clip(detail, 500)).run();
 function runSince(p) { // minggu (mulai Senin) / bulan berjalan, zona WIB
@@ -496,18 +544,18 @@ function runSince(p) { // minggu (mulai Senin) / bulan berjalan, zona WIB
   const start = p === "week" ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7)) : Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
   return start - W;
 }
-async function runBoard(db, cat, since) { // skor terbaik tiap mahasiswa; seri → akurasi → durasi tercepat
+function runBoard(db, cat, since) { return memo("board:" + cat + ":" + since, 6e4, async () => { // skor terbaik tiap mahasiswa; seri → akurasi → durasi tercepat (cache 60 dtk, dibuang saat ada sesi selesai)
   const r = await db.prepare("SELECT u, score, total, acc, dur FROM (SELECT u, score, total, acc, dur, ROW_NUMBER() OVER (PARTITION BY u ORDER BY score DESC, acc DESC, dur ASC) rn FROM run_sessions WHERE cat_id = ? AND status = 'done' AND u <> 'admin' AND "+RUN_LB+" AND fin >= ?) WHERE rn = 1 ORDER BY score DESC, acc DESC, dur ASC").bind(cat, since).all();
   return r.results.map((x, i) => ({ ...x, rank: i + 1 }));
-}
-async function runGlobal(db, since) { // rata-rata akurasi terbaik per kategori (adil untuk jumlah soal berbeda)
+}); }
+function runGlobal(db, since) { return memo("global:" + since, 6e4, async () => { // rata-rata akurasi terbaik per kategori (adil untuk jumlah soal berbeda)
   const best = (await db.prepare("SELECT u, cat_id, acc, dur FROM (SELECT u, cat_id, acc, dur, ROW_NUMBER() OVER (PARTITION BY u, cat_id ORDER BY acc DESC, dur ASC) rn FROM run_sessions WHERE status = 'done' AND u <> 'admin' AND "+RUN_LB+" AND fin >= ? AND cat_id IN (SELECT id FROM run_cats)) WHERE rn = 1").bind(since).all()).results;
   const games = (await db.prepare("SELECT u, COUNT(*) n FROM run_sessions WHERE status = 'done' AND u <> 'admin' AND "+RUN_LB+" AND fin >= ? AND cat_id IN (SELECT id FROM run_cats) GROUP BY u").bind(since).all()).results;
   const gm = new Map(games.map((x) => [x.u, x.n])), by = new Map();
   for (const x of best) { const o = by.get(x.u) || { u: x.u, sum: 0, cats: 0, dur: 0 }; o.sum += x.acc; o.cats++; o.dur += x.dur; by.set(x.u, o); }
   return [...by.values()].map((o) => ({ u: o.u, acc: o.sum / o.cats, cats: o.cats, games: gm.get(o.u) || 0, dur: o.dur }))
     .sort((a, b) => b.acc - a.acc || a.dur - b.dur || (a.u < b.u ? -1 : 1)).map((x, i) => ({ ...x, rank: i + 1 }));
-}
+}); }
 // ---- nama samaran ----
 const RUN_NICK_BAN = ["admin", "administrator", "asterion", "moderator", "panitia"];
 function runNickCheck(v) {
@@ -518,7 +566,7 @@ function runNickCheck(v) {
   if (!key || RUN_NICK_BAN.includes(key) || /^g0025\d{3}$/.test(key)) return { err: "Nama ini tidak dapat dipakai. Pilih nama lain." };
   return { nick, key };
 }
-async function runNicks(db) { const m = new Map(); for (const r of (await db.prepare("SELECT u, nick FROM run_players").all()).results) m.set(r.u, r.nick); return m; }
+function runNicks(db) { return memo("nicks", 12e4, async () => { const m = new Map(); for (const r of (await db.prepare("SELECT u, nick FROM run_players").all()).results) m.set(r.u, r.nick); return m; }); }
 // pemain yang belum punya nama samaran tampil sebagai Anonim-XXXX (stabil, tidak bisa ditelusuri ke NIM)
 const runAnon = async (env, u) => "Anonim-" + (await hmac(K(env), "anon|" + u)).replace(/[^A-Za-z0-9]/g, "").slice(0, 4).toUpperCase();
 async function runSetNick(db, u, v, t) { // → { nick } | { err, s }
@@ -565,6 +613,7 @@ async function runFinish(db, s, t) {
   const correct = rows.filter((r) => r.correct).length, blank = rows.filter((r) => r.chosen == null).length, wrong = rows.length - correct - blank;
   const acc = s.total ? (correct / s.total) * 100 : 0, dur = Math.max(0, t - (s.began || s.started));
   await db.prepare("UPDATE run_sessions SET status = 'done', fin = ?, score = ?, correct = ?, wrong = ?, blank = ?, acc = ?, dur = ?, cur = total, qstart = NULL, paused_at = NULL WHERE id = ?").bind(t, correct, correct, wrong, blank, acc, dur, s.id).run();
+  memoDrop("board:"); memoDrop("global:"); memoDrop("coinlb:"); memoDrop("cats:"); memoDrop("wrong:" + s.u); memoDrop("coins:" + s.u);
   if (s.u !== "admin") {
     const i = (await runBoard(db, s.cat_id, 0)).findIndex((x) => x.u === s.u);
     if (i >= 0) await db.prepare("UPDATE run_sessions SET rank = ? WHERE id = ?").bind(i + 1, s.id).run();
@@ -579,6 +628,7 @@ async function runRecord(db, s, ans, t, expired) {
   const ms = Math.min(Math.max(0, t - s.qstart), s.mode === "relax" ? 36e5 : s.q_time * 1000);
   const u = await db.prepare("UPDATE run_answers SET chosen = ?, correct = ?, ms = ?, answered = 1, t = ? WHERE sid = ? AND idx = ? AND answered = 0").bind(blank ? null : ans, correct ? 1 : 0, ms, t, s.id, s.cur).run();
   if (!u.meta.changes) return null;
+  memoDrop("wrong:" + s.u);
   if (s.cur + 1 >= s.total) await runFinish(db, s, t);
   else if (runQuizLike(s)) // mode soal: timer soal berikutnya baru jalan setelah pemain menekan "Lanjut" (resume), supaya sempat membaca kunci & pembahasan
     await db.prepare("UPDATE run_sessions SET cur = cur + 1, qstart = ?, paused_at = ?, score = score + ? WHERE id = ? AND cur = ?").bind(t, t, correct ? 1 : 0, s.id, s.cur).run();
@@ -635,18 +685,19 @@ async function runApi(request, env, a, path, url, body, M) {
   const db = await runDb(env).catch(() => null);
   if (!db) return runErr(env.DB ? "Database GAME KUIS belum siap." : "D1 belum terpasang. Ikuti PANDUAN.md (buat database & pasang binding DB).", 503);
   const t = Date.now(), qp = (k) => url.searchParams.get(k) || "";
+  if (M !== "GET" && path.startsWith("admin/")) { memoDrop("cats:"); memoDrop("board:"); memoDrop("global:"); memoDrop("coinlb:"); memoDrop("nicks"); memoDrop("settings"); memoDrop("wrong:"); }
 
   // ---------- pengaturan & kategori ----------
   if (path === "settings" && M === "GET") return J(await runSettings(db));
   if (path === "cats" && M === "GET") {
     const set = await runSettings(db);
-    const cats = (await db.prepare("SELECT c.*, (SELECT COUNT(*) FROM run_questions q WHERE q.cat_id = c.id AND q.active = 1 AND q.verified = 1) AS aq, (SELECT COUNT(DISTINCT u) FROM run_sessions s WHERE s.cat_id = c.id AND s.status = 'done' AND s.u <> 'admin' AND s.mode <> 'relax' AND s.kind = '') AS players, (SELECT COUNT(*) FROM run_questions q WHERE q.cat_id = c.id AND q.active = 1 AND q.verified = 1 AND q.diff = 1) AS aq1, (SELECT COUNT(*) FROM run_questions q WHERE q.cat_id = c.id AND q.active = 1 AND q.verified = 1 AND q.diff = 2) AS aq2, (SELECT COUNT(*) FROM run_questions q WHERE q.cat_id = c.id AND q.active = 1 AND q.verified = 1 AND q.diff = 3) AS aq3 FROM run_cats c " + (a.admin ? "" : "WHERE c.active = 1 ") + "ORDER BY c.sort, c.id").all()).results;
+    const cats = await memo("cats:" + (a.admin ? "a" : "s"), 6e4, async () => (await db.prepare("SELECT c.*, (SELECT COUNT(*) FROM run_questions q WHERE q.cat_id = c.id AND q.active = 1 AND q.verified = 1) AS aq, (SELECT COUNT(DISTINCT u) FROM run_sessions s WHERE s.cat_id = c.id AND s.status = 'done' AND s.u <> 'admin' AND s.mode <> 'relax' AND s.kind = '') AS players, (SELECT COUNT(*) FROM run_questions q WHERE q.cat_id = c.id AND q.active = 1 AND q.verified = 1 AND q.diff = 1) AS aq1, (SELECT COUNT(*) FROM run_questions q WHERE q.cat_id = c.id AND q.active = 1 AND q.verified = 1 AND q.diff = 2) AS aq2, (SELECT COUNT(*) FROM run_questions q WHERE q.cat_id = c.id AND q.active = 1 AND q.verified = 1 AND q.diff = 3) AS aq3 FROM run_cats c " + (a.admin ? "" : "WHERE c.active = 1 ") + "ORDER BY c.sort, c.id").all()).results);
     const mine = (await db.prepare("SELECT cat_id, cur, total, mode, kind FROM run_sessions WHERE u = ? AND status IN ('ready', 'active')").bind(a.u).all()).results;
     const best = (await db.prepare("SELECT cat_id, score, total, acc, dur FROM (SELECT cat_id, score, total, acc, dur, ROW_NUMBER() OVER (PARTITION BY cat_id ORDER BY score DESC, acc DESC, dur ASC) rn FROM run_sessions WHERE u = ? AND status = 'done' AND "+RUN_LB+") WHERE rn = 1").bind(a.u).all()).results;
     const prefPer = (await runPref(db, a.u)).per_session;
     const wrongBy = new Map(), markBy = new Map();
     if (!a.admin) {
-      for (const r of (await db.prepare("SELECT w.cat_id, COUNT(*) n FROM (" + RUN_LAST + ") w JOIN run_questions q ON q.id = w.qid AND q.active = 1 AND q.verified = 1 WHERE w.rn = 1 AND w.correct = 0 GROUP BY w.cat_id").bind(a.u).all()).results) wrongBy.set(r.cat_id, r.n);
+      for (const r of await memo("wrong:" + a.u, 9e4, async () => (await db.prepare("SELECT w.cat_id, COUNT(*) n FROM (" + RUN_LAST + ") w JOIN run_questions q ON q.id = w.qid AND q.active = 1 AND q.verified = 1 WHERE w.rn = 1 AND w.correct = 0 GROUP BY w.cat_id").bind(a.u).all()).results)) wrongBy.set(r.cat_id, r.n);
       for (const r of (await db.prepare("SELECT cat_id, COUNT(*) n FROM run_bookmarks WHERE u = ? GROUP BY cat_id").bind(a.u).all()).results) markBy.set(r.cat_id, r.n);
     }
     const out = [];
@@ -657,7 +708,7 @@ async function runApi(request, env, a, path, url, body, M) {
       out.push({ id: c.id, name: c.name, descr: c.descr, active: c.active, per_session: c.per_session, q_time: c.q_time, show_explain: c.show_explain, aq: c.aq, play: (prefPer > 0 ? Math.min(prefPer, c.aq) : (c.per_session > 0 ? Math.min(c.per_session, c.aq) : c.aq)), players: c.players, dc: { 1: c.aq1, 2: c.aq2, 3: c.aq3 }, wrong: wrongBy.get(c.id) || 0, marks: markBy.get(c.id) || 0, me, resume: rs ? { cur: rs.cur, total: rs.total, mode: rs.mode || "game", kind: rs.kind || "" } : null });
     }
     const myNick = a.admin ? undefined : ((await db.prepare("SELECT nick FROM run_players WHERE u = ?").bind(a.u).first()) || {}).nick || null;
-    const myCoins = a.admin ? 0 : ((await db.prepare("SELECT COALESCE(SUM(coins), 0) c FROM run_sessions WHERE u = ?").bind(a.u).first()) || {}).c || 0;
+    const myCoins = a.admin ? 0 : ((await memo("coins:" + a.u, 6e4, () => db.prepare("SELECT COALESCE(SUM(coins), 0) c FROM run_sessions WHERE u = ?").bind(a.u).first())) || {}).c || 0;
     return J({ cats: out, settings: set, nick: myNick, prefs: await runPref(db, a.u), coins: myCoins });
   }
 
@@ -795,7 +846,7 @@ async function runApi(request, env, a, path, url, body, M) {
     if (!r) return runErr("Soal ini sudah dijawab.", 409);
     // koin hanya berupa catatan (tidak memengaruhi skor akademik); dibatasi wajar per soal agar tidak mudah dimanipulasi
     const cg = Math.max(0, Math.min(Math.ceil(s.q_time * 5), parseInt(body.coins, 10) || 0));
-    if (cg && (s.mode || "game") === "game") await db.prepare("UPDATE run_sessions SET coins = coins + ? WHERE id = ?").bind(cg, s.id).run();
+    if (cg && (s.mode || "game") === "game") { await db.prepare("UPDATE run_sessions SET coins = coins + ? WHERE id = ?").bind(cg, s.id).run(); memoDrop("coins:" + s.u); }
     const n = await runGet(db, s.id);
     // kunci jawaban dibuka segera setelah soal ini dijawab (soal ini sudah terkunci, tidak bisa dijawab ulang);
     // pembahasan hanya dikirim di mode soal dan bila fitur pembahasan aktif
@@ -935,7 +986,7 @@ async function runApi(request, env, a, path, url, body, M) {
   // leaderboard KOIN — terpisah dari leaderboard skor (total koin dari semua sesi game tiap mahasiswa)
   if (path === "coinlb" && M === "GET") {
     const since = runSince(qp("p")), N = 50;
-    const all = (await db.prepare("SELECT u, SUM(coins) coins, COUNT(*) games FROM run_sessions WHERE u <> 'admin' AND coins > 0 AND started >= ? GROUP BY u ORDER BY coins DESC, u ASC").bind(since).all()).results.map((x, i) => ({ ...x, rank: i + 1 }));
+    const all = await memo("coinlb:" + since, 6e4, async () => (await db.prepare("SELECT u, SUM(coins) coins, COUNT(*) games FROM run_sessions WHERE u <> 'admin' AND coins > 0 AND started >= ? GROUP BY u ORDER BY coins DESC, u ASC").bind(since).all()).results.map((x, i) => ({ ...x, rank: i + 1 })));
     const me = all.find((x) => x.u === a.u), nm = await runNicks(db);
     const rows = await Promise.all(all.slice(0, N).map(async (x) => {
       const o = { ...x, nick: nm.get(x.u) || (await runAnon(env, x.u)), me: x.u === a.u };
@@ -946,7 +997,7 @@ async function runApi(request, env, a, path, url, body, M) {
   }
   if (path === "nick" && M === "POST") {
     if (a.admin) return runErr("Admin tidak memakai nama samaran.");
-    const r = await runSetNick(db, a.u, body.nick, t);
+    const r = await runSetNick(db, a.u, body.nick, t); memoDrop("nicks");
     if (r.err) return runErr(r.err, r.s);
     await runAudit(db, a.u, "nama.ubah", r.nick);
     return J({ nick: r.nick });
@@ -1082,7 +1133,7 @@ async function runApi(request, env, a, path, url, body, M) {
       const u = String(body.u || "").trim().toUpperCase();
       if (!isStu(u)) return runErr("NIM tidak valid.");
       if (!String(body.nick || "").trim()) { await db.prepare("DELETE FROM run_players WHERE u = ?").bind(u).run(); await runAudit(db, a.u, "nama.reset", u); return J({ ok: 1 }); }
-      const r = await runSetNick(db, u, body.nick, t);
+      const r = await runSetNick(db, u, body.nick, t); memoDrop("nicks");
       if (r.err) return runErr(r.err, r.s);
       await runAudit(db, a.u, "nama.atur", u + " → " + r.nick);
       return J({ nick: r.nick });
@@ -1113,9 +1164,9 @@ export default {
     try { return await handle(request, e2); }
     finally { const f = flushUsage(e2.DB); if (ctx && ctx.waitUntil) ctx.waitUntil(f); else await f; }
   },
-  async scheduled(event, env, ctx) { const e2 = env.DB ? { ...env, DB: meter(env.DB, env.D1_TRACE === "1") } : env; ctx.waitUntil(farmakoCron(e2, "cron").catch((e) => console.error("farmako cron", e)).finally(() => flushUsage(e2.DB))); },
 };
 async function handle(request, env) {
+  MEMO_OFF = env.D1_CACHE === "0";
   {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
@@ -1123,16 +1174,12 @@ async function handle(request, env) {
     if (path.startsWith("run/img/") && M === "GET") { // gambar soal (ID acak, tanpa kunci jawaban)
       const rdb = await runDb(env).catch(() => null), iid = path.slice(8);
       if (!rdb || !/^[\w-]{6,40}$/.test(iid)) return new Response("", { status: rdb ? 400 : 503 });
-      const im = await rdb.prepare("SELECT mime, data FROM run_images WHERE id = ?").bind(iid).first();
-      if (!im) return new Response("", { status: 404 });
-      return new Response(Uint8Array.from(atob(im.data), (c) => c.charCodeAt(0)), { headers: { "content-type": im.mime, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+      return imgServe(request, rdb, "run_images", iid, {});
     }
     if (path.startsWith("html/img/") && M === "GET") { // foto materi HTML (publik, alamatnya dari isi gambar)
       const hdb = await runDb(env).catch(() => null), iid = path.slice(9);
       if (!hdb || !/^[\w-]{6,40}$/.test(iid)) return new Response("", { status: hdb ? 400 : 503 });
-      const im = await hdb.prepare("SELECT mime, data FROM html_imgs WHERE id = ?").bind(iid).first();
-      if (!im) return new Response("", { status: 404 });
-      return new Response(Uint8Array.from(atob(im.data), (c) => c.charCodeAt(0)), { headers: { "content-type": im.mime, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "cross-origin" } });
+      return imgServe(request, hdb, "html_imgs", iid, { "cross-origin-resource-policy": "cross-origin" });
     }
     let body = {};
     if (M !== "GET" && path !== "run/admin/up/pdf") { try { body = await request.json(); } catch { body = {}; } }
@@ -1166,12 +1213,11 @@ async function handle(request, env) {
       return J({ ok: 1 });
     }
     if (a.mc) return J({ mc: true }, 403);
-    if (path === "ping" && M === "POST") { // detak "sedang online" dari klien (admin tidak dicatat)
-      if (!a.admin) { try { const pdb = await runDb(env); if (pdb) await pdb.batch([pdb.prepare("INSERT INTO run_presence (u, t) VALUES (?, ?) ON CONFLICT(u) DO UPDATE SET t = excluded.t").bind(a.u, Date.now()), ...anStmts(pdb, a.u, body && body.an)]); } catch {} }
+    if (path === "ping" && M === "POST") { // detak "sedang online" + analytics dari klien (ditumpuk di memori, ditulis ke D1 tiap ~3 menit; admin tidak dicatat)
+      if (!a.admin) { try { const pdb = await runDb(env); if (pdb) { abAdd(a.u, body && body.an); if (abDue()) await abFlush(pdb); } } catch {} }
       return J({ ok: 1 });
     }
     if (path.startsWith("run/")) return runApi(request, env, a, path.slice(4), url, body, M);
-    if (path.startsWith("farmako/")) return farmakoApi(request, env, a, path.slice(8), url, body, M);
     if (path.startsWith("parasito/")) return parasitoApi(request, env, a, path.slice(9), url, body, M);
     if (path.startsWith("don/")) return donApi(request, env, a, path.slice(4), url, body, M); // donasi & dinding donatur
     if (path.startsWith("ai/")) return aiApi(request, env, a, path.slice(3), url, body, M); // AI terpusat (APInex + Supabase)
@@ -1224,7 +1270,7 @@ async function handle(request, env) {
     }
     if (path === "analytics" && M === "GET") { // admin: ringkasan pemakaian web
       if (!a.admin) return J({ err: "admin" }, 403);
-      const adb = await runDb(env); if (!adb) return J({ err: "D1 belum terpasang" }, 503);
+      const adb = await runDb(env); if (!adb) return J({ err: "D1 belum terpasang" }, 503); await abFlush(adb);
       const days = Math.min(90, Math.max(1, +url.searchParams.get("d") || 7)), from = new Date(Date.now() + 7 * 36e5 - (days - 1) * 864e5).toISOString().slice(0, 10);
       const q = async (s) => (await adb.prepare(s).bind(from).all()).results;
       const [daily, pages, items, users] = await Promise.all([
@@ -1243,7 +1289,7 @@ async function handle(request, env) {
       for (const k of op) { const u = k.name.slice(2); if (isStu(u)) m[u] = { f: (k.metadata && k.metadata.f) || 0, l: (k.metadata && k.metadata.l) || 0, p: 0 }; }
       for (const k of pw) { const u = k.name.slice(2); if (isStu(u)) m[u] = { f: 0, l: 0, ...(m[u] || {}), p: (k.metadata && k.metadata.t) || 1 }; } // p: 0 = belum, 1 = sudah (waktu tak tercatat), lainnya = waktu ganti
       const pt = {};
-      try { const pdb = await runDb(env); if (pdb) for (const r of (await pdb.prepare("SELECT u, t FROM run_presence").all()).results) if (isStu(r.u)) pt[r.u] = r.t; } catch {}
+      try { const pdb = await runDb(env); if (pdb) await abFlush(pdb); if (pdb) for (const r of (await pdb.prepare("SELECT u, t FROM run_presence").all()).results) if (isStu(r.u)) pt[r.u] = r.t; } catch {}
       return J({ users: m, pt, now: Date.now() }); // pt: ping terakhir per NIM (klien menentukan "online" = now - pt < 200 dtk)
     }
     if (path === "reset" && M === "POST") {

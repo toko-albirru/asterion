@@ -487,9 +487,8 @@ html.spon .thmf{left:10px;bottom:calc(76px + env(safe-area-inset-bottom,0));widt
 
 <script src="mahasiswa.js"></script>
 <script src="run.js"></script>
-<script src="farmako-md.js?v=4"></script>
-<script src="farmako.js?v=17"></script>
-<script src="parasito.js?v=1"></script>
+<script src="parasito.js?v=2"></script>
+<script src="lab.js?v=1"></script>
 <script src="profil.js"></script>
 <script src="ai.js?v=3" defer></script>
 <script src="donasi.js?v=1" defer></script>
@@ -1587,8 +1586,8 @@ function cards(items){return items.map(function(c){return "<a class='card g' hre
 
 /* ---------- pengaturan menu / navbar / kategori (admin) ---------- */
 var UI_DEF={
-  nav:[{id:"home",n:"Beranda",i:"🏠"},{id:"materi",n:"Materi",i:"📚"},{id:"rekaman",n:"Rekaman",i:"🎬"},{id:"jadwal",n:"Jadwal",i:"🗓️"},{id:"tutor",n:"Tutor",i:"👥"},{id:"run",n:"Kuis",i:"🏃"},{id:"farmako",n:"Farmako",i:"💊"},{id:"parasito",n:"Parasit",i:"🪱"},{id:"ai",n:"AI",i:"✨"},{id:"dokter",n:"Dokter",i:"📞"}],
-  menu:[{id:"materi",n:"Materi & Rangkuman",i:"📚",s:"Per blok, lab, dan Google Drive"},{id:"rekaman",n:"Rekaman Kuliah",i:"🎬",s:"Putar langsung per tahun"},{id:"jadwal",n:"Jadwal Kuliah",i:"🗓️",s:"Terhubung ke spreadsheet"},{id:"tutor",n:"Jadwal Tutorial",i:"👥",s:"Kelompok, tutor & ruang · konfirmasi WA ke tutor"},{id:"run",n:"GAME KUIS",i:"🏃",s:"3 mode: game 3D, mode soal & simulasi ujian"},{id:"ai",n:"Tanya AI",i:"✨",s:"Tanya jawab dari materi kuliah · bisa fokus ke materi yang sedang dibuka"},{id:"farmako",n:"Pharmacology Session",i:"💊",s:"Materi, pustaka obat & pemeriksa interaksi obat"},{id:"parasito",n:"Parasitologi",i:"🪱",s:"Parasit & penyakit parasit: siklus hidup, diagnosis, terapi (data CDC & NCBI)"},{id:"dokter",n:"Kontak Dokter",i:"📞",s:"Nomor HP dosen & dokter · bisa usul ubah/tambah"}],
+  nav:[{id:"home",n:"Beranda",i:"🏠"},{id:"materi",n:"Materi",i:"📚"},{id:"rekaman",n:"Rekaman",i:"🎬"},{id:"jadwal",n:"Jadwal",i:"🗓️"},{id:"tutor",n:"Tutor",i:"👥"},{id:"run",n:"Kuis",i:"🏃"},{id:"parasito",n:"Parasit",i:"🪱"},{id:"lab",n:"Lab",i:"🩺"},{id:"ai",n:"AI",i:"✨"},{id:"dokter",n:"Dokter",i:"📞"}],
+  menu:[{id:"materi",n:"Materi & Rangkuman",i:"📚",s:"Per blok, lab, dan Google Drive"},{id:"rekaman",n:"Rekaman Kuliah",i:"🎬",s:"Putar langsung per tahun"},{id:"jadwal",n:"Jadwal Kuliah",i:"🗓️",s:"Terhubung ke spreadsheet"},{id:"tutor",n:"Jadwal Tutorial",i:"👥",s:"Kelompok, tutor & ruang · konfirmasi WA ke tutor"},{id:"run",n:"GAME KUIS",i:"🏃",s:"3 mode: game 3D, mode soal & simulasi ujian"},{id:"ai",n:"Tanya AI",i:"✨",s:"Tanya jawab dari materi kuliah · bisa fokus ke materi yang sedang dibuka"},{id:"parasito",n:"Parasitologi",i:"🪱",s:"Parasit & penyakit parasit: siklus hidup, diagnosis, terapi (data CDC & NCBI)"},{id:"lab",n:"Lab Diagnosis",i:"🩺",s:"Latihan diagnosis: rontgen dada, EKG, EEG, retina & simulasi saraf"},{id:"dokter",n:"Kontak Dokter",i:"📞",s:"Nomor HP dosen & dokter · bisa usul ubah/tambah"}],
   mp:[{id:"blok",n:"PILIH BLOK",i:"📘"},{id:"drive",n:"DRIVE",i:"🗂️",c:"Google Drive Materi"}],
   cm:[{id:"all",n:"Seluruh Blok",i:"📖"},{id:"lab",n:"Lab",i:"🔬"}],
   cr:[{id:"kl",n:"Kuliah Lain",i:"📝"},{id:"blok",n:"Blok",i:"🧠"},{id:"lab",n:"Lab",i:"🔬"}]
@@ -2112,7 +2111,7 @@ $("main").addEventListener("click",function(e){
 /* ---------- status akun mahasiswa (admin) ---------- */
 function akAgo(t){var m=Math.floor((Date.now()-t)/6e4);if(m<1)return"baru saja";if(m<60)return m+" mnt lalu";var h=Math.floor(m/60);if(h<24)return h+" jam lalu";var d=Math.floor(h/24);return d<30?d+" hari lalu":new Date(t).toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta",day:"numeric",month:"short",year:"numeric"})}
 function akFull(t){return new Date(t).toLocaleString("id-ID",{timeZone:"Asia/Jakarta",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})+" WIB"}
-function akOn(n){var A=S.ak||{},t=(A.pt||{})[n];return !!(t&&(A.now||Date.now())-t<2e5)}
+function akOn(n){var A=S.ak||{},t=(A.pt||{})[n];return !!(t&&(A.now||Date.now())-t<33e4)}
 function akSt(r){return r&&r.p?"ok":(r&&(r.f||r.l)?"bk":"bl")}  /* ok = sudah ganti password, bk = sudah buka tapi password masih NIM, bl = belum pernah buka */
 function akCount(){var U=(S.ak&&S.ak.users)||{},c={all:0,on:0,open:0,pw:0,nopw:0,none:0};Object.keys(window.MHS||{}).forEach(function(n){var st=akSt(U[n]);c.all++;if(akOn(n))c.on++;if(st!=="bl")c.open++;if(st==="ok")c.pw++;else c.nopw++;if(st==="bl")c.none++});return c}
 function akRows(){
@@ -2149,7 +2148,7 @@ $("main").addEventListener("click",function(e){var b=e.target.closest("[data-ak]
 $("main").addEventListener("input",function(e){if(e.target.id!=="akQ")return;S.akq=e.target.value;akDraw()});
 
 /* ---------- analytics (admin) ---------- */
-var AN_PG={home:"Beranda",materi:"Materi",rekaman:"Rekaman",jadwal:"Jadwal",tutor:"Tutorial",run:"Game Kuis",farmako:"Farmakologi",parasito:"Parasitologi",dokter:"Kontak Dokter",profil:"Profil",atur:"Atur"};
+var AN_PG={home:"Beranda",materi:"Materi",rekaman:"Rekaman",jadwal:"Jadwal",tutor:"Tutorial",run:"Game Kuis",parasito:"Parasitologi",lab:"Lab Diagnosis",dokter:"Kontak Dokter",profil:"Profil",atur:"Atur"};
 function anDur(s){s=Math.round(s||0);if(s<60)return s+" dtk";var m=Math.round(s/60);if(m<60)return m+" mnt";return Math.floor(m/60)+" j "+(m%60)+" mnt"}
 function pAnalytics(){
   setTimeout(function(){anLoad(S.anD||7)},0);
@@ -2171,7 +2170,7 @@ async function anLoad(d){
 $("main").addEventListener("click",function(e){var b=e.target.closest("[data-an]");if(!b)return;anLoad(+b.dataset.an)});
 
 /* ---------- router ---------- */
-var TT={analytics:"ANALYTICS",atur:"ATUR MENU",home:"ASTERION",materi:"MATERI & RANGKUMAN",rekaman:"REKAMAN KULIAH",jadwal:"JADWAL KULIAH",tutor:"JADWAL TUTORIAL",run:"GAME KUIS",farmako:"FARMAKOLOGI",parasito:"PARASITOLOGI",dokter:"KONTAK DOKTER",ai:"TANYA AI",akun:"STATUS AKUN",profil:"PROFIL & PROGRES"};
+var TT={analytics:"ANALYTICS",atur:"ATUR MENU",home:"ASTERION",materi:"MATERI & RANGKUMAN",rekaman:"REKAMAN KULIAH",jadwal:"JADWAL KULIAH",tutor:"JADWAL TUTORIAL",run:"GAME KUIS",parasito:"PARASITOLOGI",lab:"LAB DIAGNOSIS",dokter:"KONTAK DOKTER",ai:"TANYA AI",akun:"STATUS AKUN",profil:"PROFIL & PROGRES"};
 /* ---------- PENCARIAN: Materi, Rekaman, Jadwal (sampai ke dalam folder / playlist / tab lain) ---------- */
 var SQ={net:{},run:{},jc:{},jq:0};
 function sqNorm(s){var t=String(s==null?"":s).toLowerCase();try{t=t.normalize("NFD").replace(/[\u0300-\u036f]/g,"")}catch(e){}return t}
@@ -2299,7 +2298,7 @@ $("main").addEventListener("click",function(e){var b=e.target.closest&&e.target.
 function route(){
   if(!S.data)return;
   var P=location.hash.replace(/^#\/?/,"").split("/").filter(Boolean),tab=P[0]||"home",v;
-  if(tab==="materi")v=pMateri(P);else if(tab==="rekaman")v=pRekaman(P);else if(tab==="jadwal")v=pJadwal(P);else if(tab==="tutor")v=pTutor(P);else if(tab==="run"&&window.pRun)v=window.pRun(P);else if(tab==="farmako"&&window.pFarmako)v=window.pFarmako(P);else if(tab==="parasito"&&window.pParasito)v=window.pParasito(P);else if(tab==="ai")v=pAI();else if(tab==="dokter")v=pDokter(P);else if(tab==="atur")v=pAtur();else if(tab==="akun")v=pAkun();else if(tab==="analytics"&&S.admin)v=pAnalytics();else if(tab==="profil"&&window.pProfil)v=window.pProfil(P);else{tab="home";v=pHome()}
+  if(tab==="materi")v=pMateri(P);else if(tab==="rekaman")v=pRekaman(P);else if(tab==="jadwal")v=pJadwal(P);else if(tab==="tutor")v=pTutor(P);else if(tab==="run"&&window.pRun)v=window.pRun(P);else if(tab==="parasito"&&window.pParasito)v=window.pParasito(P);else if(tab==="lab"&&window.pLab)v=window.pLab(P);else if(tab==="ai")v=pAI();else if(tab==="dokter")v=pDokter(P);else if(tab==="atur")v=pAtur();else if(tab==="akun")v=pAkun();else if(tab==="analytics"&&S.admin)v=pAnalytics();else if(tab==="profil"&&window.pProfil)v=window.pProfil(P);else{tab="home";v=pHome()}
   anPv(tab);document.body.dataset.r=tab;renderNav();$("main").innerHTML=v;if(window.AI&&AI.sync)AI.sync();$("ttl").textContent=(tab!=="home"&&tab!=="atur"&&uiName(tab)?uiName(tab).toUpperCase():TT[tab]);
   $("back").hidden=P.length<2;$("back").href="#/"+P.slice(0,-1).join("/");
   [].forEach.call(document.querySelectorAll(".nav a"),function(a){a.classList.toggle("on",a.dataset.t===tab)});

@@ -3,7 +3,7 @@
    - 4 susunan: 2 kolom · 2 kolom (kiri lebar) · 1 besar + 2 tumpuk · 2×2
    - batas antar panel bisa digeser (mouse / sentuh / keyboard); klik 2× = ukuran awal
    - tiap panel = satu salinan penuh aplikasi (iframe "?pane=1"), jadi di tiap panel
-     bebas membuka kuis, materi HTML, materi lain, farmakologi, dst. secara mandiri
+     bebas membuka kuis, materi HTML, materi lain, lab, dst. secara mandiri
    - login dipakai bersama lewat localStorage yang sama (satu origin)
    ===================================================================== */
 (function () {
@@ -18,7 +18,7 @@
     c: { n: 3, cx: 0.55, ry: 0.5, t: "1 besar + 2 bertumpuk" },
     d: { n: 4, cx: 0.5, ry: 0.5, t: "4 panel (2×2)" }
   };
-  var DEF_HASH = ["", "#/run", "#/materi", "#/farmako"];
+  var DEF_HASH = ["", "#/run", "#/materi", "#/lab"];
 
   function ls(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
