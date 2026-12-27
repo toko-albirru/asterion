@@ -1,0 +1,301 @@
+<!--
+Copyright 2025 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+<!DOCTYPE HTML>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CXR Classification with EmbeddingGemma for Biomedicine</title>
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="static/next.css" />
+    <link rel="icon" type="image/x-icon" href="static/favicon.ico">
+</head>
+
+<body>
+    <div class="top-disclaimer" role="note">
+        This demonstration is for illustrative purposes only and does not represent a finished or approved product.
+        Images displayed are from a public anonymized dataset.
+    </div>
+    <!-- Landing page: replaces the slide dialog. Same content, one page. -->
+    <main id="landing">
+        <button type="button" class="btn btn-outlined new-tab"
+            id="open-new-tab-btn">Open in new tab</button>
+        <header class="hero">
+            <div class="logo">
+                <img src="https://developers.google.com/static/health-ai-developer-foundations/images/cxr-foundation-logo_480.png"
+                    alt="" />
+            </div>
+            <h1>CXR Classification with EmbeddingGemma for Biomedicine</h1>
+            <p class="lead">
+                EmbeddingGemma for biomedicine is an embedding model adapted for medical data. It maps images and text into one shared
+                embedding space, so chest X-rays and written descriptions can be compared directly.
+            </p>
+            <p class="eyebrow">Select a demo to see how this model could be used</p>
+        </header>
+
+        <div class="demo-cards">
+            <button type="button" class="demo-card" data-start-demo="classifier">
+                <img src="static/classifier.svg" alt="" />
+                <span class="card-title">ML Classifier</span>
+                <span class="card-text">Learn how a developer can train a lightweight classifier on EmbeddingGemma for biomedicine
+                    embeddings using sample chest X-ray images.</span>
+                <span class="btn btn-filled">Try it</span>
+            </button>
+            <button type="button" class="demo-card" data-start-demo="zeroshot">
+                <img src="static/zeroshot.svg" alt="" />
+                <span class="card-title">Zero Shot Classification</span>
+                <span class="card-text">Learn how a developer can score image embeddings against positive and negative
+                    text prompts without training a separate model.</span>
+                <span class="btn btn-filled">Try it</span>
+            </button>
+        </div>
+
+        <section class="learn-more">
+            <h2>Learn more</h2>
+            <details>
+                <summary>Data-Efficient ML Classifier Demo</summary>
+                <p>
+                    Using a small amount of labeled data, developers can train a lightweight classifier leveraging
+                    EmbeddingGemma for biomedicine embeddings. This demonstration illustrates how to train an example classifier
+                    directly in the browser using pre-cached chest X-ray embeddings.
+                </p>
+            </details>
+            <details>
+                <summary>Zero Shot Classification Demo</summary>
+                <p>
+                    Zero-shot classification illustrates how EmbeddingGemma for biomedicine compares image embeddings against
+                    positive and negative text prompts—like "pleural effusion present" vs. "normal X-ray"—without
+                    requiring labeled training data for each specific attribute. This educational walkthrough shows how
+                    developers can explore new clinical attributes without collecting large labeled datasets.
+                </p>
+            </details>
+            <details>
+                <summary>EmbeddingGemma for Biomedicine Model</summary>
+                <p>
+                    EmbeddingGemma for biomedicine is a machine learning (ML) model that produces embeddings from medical images and
+                    text. The embeddings can be used to efficiently build AI models for medical tasks, requiring less
+                    data and less compute than having to fully train a model without the embeddings or the pretrained
+                    model. This demonstration uses its embeddings of chest X-rays.
+                </p>
+                <p>
+                    <a target="_blank" rel="noopener noreferrer" class="external"
+                        href="https://developers.google.com/health-ai-developer-foundations">Development Site</a>
+                </p>
+            </details>
+            <details>
+                <summary>Chest X-Ray</summary>
+                <p>
+                    Digital chest X-rays (CXRs) are stored in a standardized digital format known as
+                    <a target="_blank" class="external" rel="noopener noreferrer"
+                        href="https://cloud.google.com/healthcare-api/docs/concepts/dicom">DICOM</a>, which allows for
+                    efficient storage, retrieval, and sharing of medical images. AI algorithms applied to CXRs face
+                    challenges such as ensuring data quality and diversity to avoid bias, as well as addressing
+                    ethical considerations related to patient privacy and data security (<a target="_blank"
+                        class="external" rel="noopener noreferrer"
+                        href="https://www.hhs.gov/hipaa/for-professionals/index.html">HIPAA</a>). Technical challenges
+                    include integrating AI systems into existing clinical workflows and ensuring compatibility with
+                    different hospital systems. Despite these challenges, AI has the potential to improve the accuracy
+                    and efficiency of CXR interpretation, particularly in identifying subtle findings and supporting
+                    imaging research. AI can also help address the shortage of radiologists in certain
+                    areas by providing automated image analysis and assisting in prioritizing critical cases.
+                </p>
+            </details>
+            <p>
+                <a target="_blank" rel="noopener noreferrer" class="external"
+                    href="https://developers.google.com/health-ai-developer-foundations">Other HAI-DEF Models</a>
+            </p>
+        </section>
+
+        <footer class="disclaimer">
+            <span class="underline">Disclaimer</span>: This demonstration is for illustrative purposes only and does not
+            represent a finished or approved product. It is not representative of compliance to any regulations or
+            standards for quality, safety or efficacy. Any real world application would require additional development,
+            training, and adaptation. The experience highlighted is intended to help developers explore possible
+            applications and explore further development.
+        </footer>
+    </main>
+
+    <!-- Demo workspace -->
+    <div id="demo-container">
+        <header class="app-bar">
+            <button type="button" class="btn btn-text back" id="back-home-btn">
+                <span class="arrow" aria-hidden="true"></span>Demos</button>
+            <div class="app-title">
+                CXR Classification with EmbeddingGemma for Biomedicine
+            </div>
+            <div class="tabs" role="tablist" aria-label="Demo">
+                <button type="button" role="tab" data-mode="classifier">ML
+                    Classifier</button>
+                <button type="button" role="tab" data-mode="zeroshot">Zero-shot</button>
+            </div>
+            <span id="spinner"></span>
+        </header>
+
+        <div class="workspace">
+            <aside class="panel">
+                <!-- STEP 1 -->
+                <section class="step" id="step1">
+                    <h2 class="step-title"><span class="step-num">1</span>Choose the clinical attribute</h2>
+                    <div class="step-body">
+                        <p class="demo-classifier">
+                            This demonstration illustrates how EmbeddingGemma for biomedicine embeddings can be used with the
+                            public NIH ChestX-ray14 dataset when a developer trains a lightweight classifier.
+                        </p>
+                        <p class="demo-zeroshot">
+                            This demonstration illustrates how EmbeddingGemma for biomedicine compares image and text embeddings
+                            on the public NIH ChestX-ray14 dataset without training a separate model.
+                        </p>
+                        <p>
+                            The NIH ChestX-ray14 dataset comprises over 100,000 anonymized, frontal-view chest
+                            radiographs. The dataset includes labels for distinct clinical attributes, which were
+                            derived from the original radiology reports using Natural Language Processing (NLP)
+                            techniques.
+                        </p>
+                        <div id="condition-chips" class="chips" role="radiogroup" aria-label="Clinical attribute"></div>
+                        <select id="diagnosis-cxr14" class="visually-hidden" tabindex="-1" aria-hidden="true">
+                            <option value="">Choose a clinical attribute</option>
+                        </select>
+                        <p>The 40 loaded images are tagged as
+                            <span class="positive badge-in-text"><span class="badge gt">present</span></span> or
+                            <span class="negative badge-in-text"><span class="badge gt">absent</span></span>
+                            based on the reference labels for this attribute.
+                        </p>
+                        <div class="progress" aria-hidden="true">
+                            <div id="progress-fill"></div>
+                        </div>
+                        <div id="status" role="status"></div>
+                        <button type="button" class="btn btn-filled" id="embeddingsButton">Compute Embeddings</button>
+                    </div>
+                </section>
+                <!-- STEP 2 -->
+                <section class="step" id="step2">
+                    <h2 class="step-title demo-classifier"><span class="step-num">2</span>Make adjustments to the
+                        training set</h2>
+                    <h2 class="step-title demo-zeroshot"><span class="step-num">2</span>Change text prompts</h2>
+                    <p class="locked-hint">Available after embeddings are computed</p>
+                    <div class="step-body demo-classifier">
+                        <p>Images marked with Training or Evaluation can be adjusted as a percentage</p>
+                        <div class="slider-row">
+                            <input type="range" min="0" max="100" value="50" id="trainingSetPct">
+                            <span id="trainingSetPctShow" class="slider-value">50%</span>
+                        </div>
+                        <button type="button" class="btn btn-filled run-button" id="trainModelButton">Train and Run
+                            Classifier</button>
+                    </div>
+                    <div class="step-body demo-zeroshot">
+                        <p>Type or select the clinical attribute</p>
+                        <label>Select a positive text prompt. "Positive" means that the condition <b>is
+                                present</b>.</label>
+                        <div class="combo-box">
+                            <select id="positive-prompt-select">
+                                <option value="">Select a positive prompt</option>
+                            </select>
+                            <div class="search-caret" aria-hidden="true"></div>
+                            <ul id="positive-prompt-list" class="dropdown-list"></ul>
+                        </div>
+                        <label>Select a negative text prompt. "Negative" means that the condition <b>isn't
+                                present</b>.</label>
+                        <div class="combo-box">
+                            <select id="negative-prompt-select">
+                                <option value="">Select a negative prompt</option>
+                            </select>
+                            <div class="search-caret" aria-hidden="true"></div>
+                            <ul id="negative-prompt-list" class="dropdown-list"></ul>
+                        </div>
+                        <button type="button" class="btn btn-filled run-button" id="evalZeroshotButton">Evaluate</button>
+                    </div>
+                </section>
+                <!-- STEP 3 -->
+                <section class="step" id="step3">
+                    <h2 class="step-title"><span class="step-num">3</span>Review performance and make adjustments to
+                        the model threshold</h2>
+                    <p class="locked-hint">Available after step 2</p>
+                    <div class="step-body">
+                        <p>Adjusting the threshold affects the balance between false positives and false negatives</p>
+                        <div class="slider-row">
+                            <input type="range" step="1" id="threshold">
+                            <span id="thresholdShowValue" class="slider-value">50%</span>
+                        </div>
+                        <div class="stats">
+                            <div class="stat"><span class="stat-label">AUC</span><span class="stat-value"
+                                    id="stat-auc">–</span></div>
+                            <div class="stat"><span class="stat-label">TPR</span><span class="stat-value"
+                                    id="stat-tpr">–</span></div>
+                            <div class="stat"><span class="stat-label">FPR</span><span class="stat-value"
+                                    id="stat-fpr">–</span></div>
+                            <div class="stat"><span class="stat-label">Threshold</span><span class="stat-value"
+                                    id="stat-threshold">–</span></div>
+                        </div>
+                        <div id="metrics" hidden></div>
+                        <div class="chart-container"><canvas id="rocChart"></canvas></div>
+                        <button type="button" id="exportResultsButton" class="btn btn-outlined">Export Table
+                            Data</button>
+                    </div>
+                </section>
+            </aside>
+
+            <section class="gallery">
+                <div class="toolbar">
+                    <div id="counts" class="counts"></div>
+                    <div id="filters" class="chips" role="radiogroup" aria-label="Show">
+                        <button type="button" class="chip selected" data-filter="all">All</button>
+                        <button type="button" class="chip" data-filter="present">Present</button>
+                        <button type="button" class="chip" data-filter="absent">Absent</button>
+                        <button type="button" class="chip" data-filter="disagree">AI differs from label</button>
+                    </div>
+                </div>
+                <div class="empty-state">
+                    <p class="empty-title">Choose a clinical attribute to load 40 chest X-rays</p>
+                    <p>20 with the attribute present and 20 with it absent, from the NIH ChestX-ray14 dataset.</p>
+                </div>
+                <div class="grid">
+                    <div id="dicomImage"></div>
+                    <div id="skeletons"></div>
+                </div>
+            </section>
+        </div>
+        <div id="backdrop"></div>
+    </div>
+    <div id="toast-container"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/cornerstone-core@2.6.1/dist/cornerstone.min.js"
+        integrity="sha384-g7W7PJNIdGATX0lWeJoQcFZsdPs8U5VDD+xSYSnyeC2Q5kqHI0WeA2l7f+PZik+G"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/cornerstone-math@0.1.10/dist/cornerstoneMath.min.js"
+        integrity="sha384-NAE82M6OJ72vtgWeS1wvQQFKpD+VoXrfCC8XEvUbmzNnHVeqsu4ZZruXzYbxXhqo"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/cornerstone-tools@2.0.0/dist/cornerstoneTools.min.js"
+        integrity="sha384-lE5l3l68lE7wz4HnPw1E2OarAaShoJCS1z7LZKN1UHCC4Y+u1dD/V/dbOKW/ij+E"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/cornerstone-wado-image-loader@4.13.2/dist/cornerstoneWADOImageLoader.bundle.min.js"
+        integrity="sha384-OGK5yRQLrQXDnbZRuhdKZncm0S8Lue2KRds62VusVCcEXVdpxu7zStnWB2uNFYFw"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dicom-parser@1.8.21/dist/dicomParser.min.js"
+        integrity="sha384-Z8ua3fbU1i9fPqw0gGLF0aw6yqnTK3GO6R9CFvnlvXB0x0AIFi6JqYvQ6v+s9kuw"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"
+        integrity="sha384-xc4sZTUOM2obsQR75Be0zGbt7Gb6mOVFJN4yBm30Xn0YQLDWIY+yrtFmLmIank6w"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"
+        integrity="sha384-wFIO1nJgUOP2XDesMi2Xqyej8+jLnzOfBrJbdvz7Pp+UI88xOiL08fKFupi2KqR0"
+        crossorigin="anonymous"></script>
+    <script defer src="static/dist/app.js"></script>
+<!-- diubah Asterion: tombol kembali -->
+<a href='/#/lab' style='position:fixed;left:12px;bottom:12px;z-index:9999;padding:8px 14px;border-radius:20px;background:#111;color:#fff;font:14px sans-serif;text-decoration:none'>Kembali ke Asterion</a>
+</body>
+
+</html>

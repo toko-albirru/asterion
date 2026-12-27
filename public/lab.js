@@ -7,7 +7,7 @@
     pedoman: ["Clinical Guideline Search", "Cari bagian pedoman klinis yang relevan", "clinical-guideline-search"],
     patologi: ["Digital Pathology", "Jaringan outlier dan classifier petak pada slide histopatologi", "path-demo"]
   };
-  var LOKAL = { kasus: "/demo/kasus/", pedoman: "/demo/pedoman/" };
+  var LOKAL = { cxr: "/demo/cxr/", kasus: "/demo/kasus/", pedoman: "/demo/pedoman/" };
   window.pLab = function (P) {
     var k = P && D.hasOwnProperty(P[1]) ? P[1] : "";
     var note = "<p style='font-size:12px;color:var(--mut)'>Demo milik Google, dijalankan di Hugging Face, hanya untuk ilustrasi dan bukan alat diagnosis. Jangan masukkan data pasien.</p>";
