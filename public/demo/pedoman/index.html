@@ -1,0 +1,1132 @@
+<!--
+Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Guideline search over PMC Open Access clinical practice guidelines</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+  <style>
+    /* Four text sizes, two weights. Serif is used only inside the article. */
+    :root {
+      --bg: #F5F7FA;
+      --surface: #FFFFFF;
+      --ink: #0F1D2B;
+      --muted: #55636F;
+      --line: #DDE3EA;
+      --blue: #0B63CE;
+      --blue-tint: #EEF5FE;
+      --hl: #FFF4D6;
+      --hl-other: #FFFAEB;
+      --hl-rule: #D9820B;
+      --t-meta: 12px;
+      --t-ui: 14px;
+      --t-read: 16px;
+      --t-title: 22px;
+      --t-display: 32px;   /* start page title only */
+      --sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      --serif: 'Source Serif 4', Georgia, serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      display: flex; flex-direction: column;
+      background: var(--bg); color: var(--ink);
+      font-family: var(--sans); font-size: var(--t-ui); line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    [hidden] { display: none !important; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+    a { color: var(--blue); }
+
+    .topbar {
+      flex: none; height: 48px; padding: 0 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--surface); border-bottom: 1px solid var(--line);
+    }
+    .plain-btn { border: none; background: none; padding: 6px 0; }
+    .home-btn { font-weight: 600; }
+    .plain-btn:hover { color: var(--blue); }
+
+    .view { flex: 1; min-height: 0; }
+
+    /* Start page */
+    #startView { overflow-y: auto; }
+    .hero { background: var(--surface); border-bottom: 1px solid var(--line); }
+    .hero-in {
+      max-width: 928px; margin: 0 auto; padding: 48px 24px 36px;
+      display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: 48px; align-items: center;
+    }
+    .start-title { margin: 0 0 12px; font-size: var(--t-display); font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; }
+    .start-sub { margin: 0 0 24px; max-width: 34em; font-size: var(--t-read); line-height: 1.5; color: var(--muted); }
+    .search-wrap { position: relative; }
+    .search-wrap svg { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--blue); pointer-events: none; }
+    .start-input {
+      width: 100%; height: 52px; padding: 0 16px 0 46px; font-size: var(--t-read);
+      border: 1.5px solid #B7C4D3; border-radius: 10px; background: var(--surface);
+      box-shadow: 0 2px 10px rgba(15, 29, 43, 0.06);
+    }
+    .start-input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(11, 99, 206, 0.15); }
+    .hero-art { display: block; width: 232px; height: auto; }
+    .start-col { max-width: 928px; margin: 0 auto; padding: 24px 24px 40px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .chip {
+      padding: 4px 11px; font-size: var(--t-meta); color: var(--muted);
+      border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+    }
+    .chip:hover { border-color: var(--blue); color: var(--blue); }
+    .chip[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-tint); color: var(--blue); font-weight: 600; }
+    .list-label { margin: 0 0 8px; font-size: var(--t-meta); color: var(--muted); }
+    .q-list { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+    .q-row {
+      width: 100%; border: none; border-top: 1px solid var(--line); background: none;
+      padding: 11px 14px; text-align: left;
+      display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+    }
+    .q-row:first-child { border-top: none; }
+    .q-row:hover { background: var(--bg); }
+    .q-row[aria-current="true"] { background: var(--blue-tint); }
+    .q-spec { flex: none; font-size: var(--t-meta); color: var(--muted); white-space: nowrap; }
+    .q-empty { padding: 14px; color: var(--muted); }
+    .start-foot { margin-top: 12px; font-size: var(--t-meta); text-align: right; }
+    .link-btn { border: none; background: none; padding: 0; color: var(--blue); font-size: inherit; }
+    .link-btn:hover { text-decoration: underline; }
+
+    /* Results page */
+    #resultsView { display: flex; flex-direction: column; }
+    .q-strip {
+      position: relative;
+      flex: none; padding: 14px 24px; background: var(--surface); border-bottom: 1px solid var(--line);
+    }
+    /* The question is the dropdown: it looks like a select and opens the question list below it. */
+    .q-box { position: relative; display: inline-block; max-width: min(100%, 1012px); vertical-align: top; }
+    .q-head { margin: 0; }
+    .q-trigger {
+      display: flex; align-items: flex-start; gap: 16px; max-width: 100%;
+      padding: 10px 12px 10px 14px; text-align: left;
+      border: 1px solid #B7C4D3; border-radius: 10px; background: var(--surface);
+      font-size: var(--t-title); font-weight: 600; line-height: 1.3;
+    }
+    .q-trigger:hover, .q-trigger[aria-expanded="true"] { border-color: var(--blue); }
+    .q-trigger svg { flex: none; margin-top: 6px; color: var(--muted); }
+    .q-trigger[aria-expanded="true"] svg { transform: rotate(180deg); color: var(--blue); }
+    .box-btn {
+      flex: none; padding: 6px 12px; white-space: nowrap;
+      border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+    }
+    .box-btn:hover { border-color: var(--blue); color: var(--blue); }
+    .picker {
+      position: absolute; left: 0; top: calc(100% + 6px); z-index: 40;
+      width: 100%; min-width: min(560px, calc(100vw - 48px)); padding: 12px;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+      box-shadow: 0 16px 40px rgba(15, 29, 43, 0.16);
+    }
+    .picker-controls { display: flex; gap: 8px; }
+    .picker-input { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+    .picker-select { flex: none; max-width: 200px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+    .picker-list { margin-top: 10px; max-height: min(420px, 55vh); overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+    .split { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(340px, 31vw, 460px) minmax(0, 1fr); }
+
+    .results { min-height: 0; overflow-y: auto; padding: 16px; border-right: 1px solid var(--line); }
+    .pane-label { margin: 0 0 10px; font-size: var(--t-meta); color: var(--muted); }
+    .g-card {
+      margin-bottom: 12px; background: var(--surface);
+      border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+      box-shadow: 0 1px 2px rgba(15, 29, 43, 0.05);
+    }
+    .g-head { padding: 10px 12px 9px; background: #F8FAFC; border-bottom: 1px solid var(--line); }
+    .g-title { font-weight: 600; line-height: 1.35; }
+    .g-sub { display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+    .g-year { font-size: var(--t-meta); color: var(--muted); }
+    .g-badge {
+      display: inline-block; padding: 1px 7px; border-radius: 999px;
+      background: #E8F0FE; color: var(--blue); font-size: 11px; font-weight: 600;
+    }
+    .hit {
+      width: 100%; border: none; border-top: 1px solid var(--line); border-left: 3px solid transparent;
+      background: none; padding: 8px 12px 10px 9px; text-align: left; display: block;
+    }
+    .hit:hover { background: var(--bg); }
+    .hit[aria-current="true"] { border-left-color: var(--blue); background: var(--blue-tint); }
+    .hit-head {
+      font-size: var(--t-meta); color: var(--muted);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .hit-snip {
+      margin-top: 2px;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .more-btn {
+      width: 100%; border: none; border-top: 1px solid var(--line); background: none;
+      padding: 8px 12px; text-align: left; font-size: var(--t-meta); color: var(--blue);
+    }
+    .more-btn:hover { text-decoration: underline; }
+    .status { padding: 8px 2px; color: var(--muted); }
+
+    .reader { min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+    .doc-head { flex: none; padding: 12px 24px 8px; border-bottom: 1px solid var(--line); }
+    .doc-title {
+      font-size: var(--t-read); font-weight: 600; line-height: 1.35;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .doc-meta { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .toolbar { margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .tb-left, .tb-right { display: flex; align-items: center; gap: 12px; position: relative; }
+    .stepper { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t-meta); color: var(--muted); }
+    .icon-btn {
+      width: 26px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px;
+      background: var(--surface); display: inline-flex; align-items: center; justify-content: center;
+    }
+    .icon-btn:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
+    .icon-btn:disabled { opacity: 0.35; cursor: default; }
+    .toc {
+      position: absolute; left: 0; top: calc(100% + 6px); z-index: 30;
+      width: min(360px, 84vw); max-height: 420px; overflow-y: auto; padding: 6px;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+      box-shadow: 0 12px 32px rgba(15, 29, 43, 0.14);
+    }
+    .toc-item {
+      width: 100%; border: none; background: none; padding: 7px 10px; border-radius: 6px;
+      text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .toc-item:hover { background: var(--bg); }
+    .toc-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--hl-rule); }
+
+    .article-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 32px 80px; }
+    .paper { max-width: 680px; margin: 0 auto; }
+    .masthead { padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+    .meta { font-size: var(--t-meta); color: var(--muted); }
+    .paper-title { margin: 6px 0; font-family: var(--serif); font-size: var(--t-title); font-weight: 600; line-height: 1.3; }
+    .crumb { margin-top: 24px; font-size: var(--t-meta); color: var(--muted); }
+    .sec-head { margin: 24px 0 8px; font-size: var(--t-read); font-weight: 600; line-height: 1.35; }
+    .crumb + .sec-head { margin-top: 2px; }
+    .para, .list { font-family: var(--serif); font-size: var(--t-read); line-height: 1.7; }
+    .para { margin: 0 0 12px; }
+    .list { margin: 0 0 12px; padding-left: 22px; }
+    .list li { margin-bottom: 4px; }
+    .hl {
+      margin: 12px -14px 14px; padding: 12px 14px;
+      background: var(--hl); border-left: 3px solid var(--hl-rule); border-radius: 0 6px 6px 0;
+    }
+    .hl.is-other { background: var(--hl-other); cursor: pointer; }
+    .hl > :last-child { margin-bottom: 0; }
+    .hl-link { display: inline-block; font-size: var(--t-meta); }
+
+    .footer {
+      flex: none; padding: 6px 24px; border-top: 1px solid var(--line); background: var(--surface);
+      font-size: var(--t-meta); color: var(--muted);
+      display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+
+    /* About dialog and guideline list */
+    .backdrop {
+      position: fixed; inset: 0; z-index: 100; padding: 20px;
+      background: rgba(15, 29, 43, 0.45);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .modal {
+      width: min(520px, 100%); max-height: 90dvh; overflow-y: auto;
+      padding: 28px; background: var(--surface); border-radius: 12px;
+      box-shadow: 0 24px 64px rgba(15, 29, 43, 0.24);
+    }
+    .modal-title { margin: 0 0 12px; font-size: var(--t-title); font-weight: 600; line-height: 1.3; }
+    .modal-body { margin: 0 0 12px; font-size: var(--t-read); line-height: 1.55; }
+    .modal-fine { margin: 0 0 20px; color: var(--muted); }
+    .primary-btn {
+      border: none; border-radius: 8px; padding: 9px 22px;
+      background: var(--blue); color: #fff; font-weight: 600;
+    }
+    .primary-btn:hover { background: #084FA6; }
+    .more-info { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--t-meta); color: var(--muted); }
+    .more-info summary { cursor: pointer; }
+    .more-info p { margin: 10px 0 0; line-height: 1.55; }
+
+    .topbar { flex-shrink: 0; }
+    .top-disclaimer {
+      flex-shrink: 0;
+      padding: 6px 24px;
+      background: #F4F6F9;
+      border-bottom: 1px solid var(--line);
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .drawer-backdrop { position: fixed; inset: 0; z-index: 90; background: rgba(15, 29, 43, 0.35); display: flex; justify-content: flex-end; }
+    .drawer {
+      width: min(480px, 94vw); height: 100%; padding: 20px 24px;
+      background: var(--surface); display: flex; flex-direction: column; gap: 12px;
+    }
+    .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .drawer-title { margin: 0; font-size: var(--t-read); font-weight: 600; }
+    .drawer-input { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; }
+    .drawer-list { flex: 1; min-height: 0; overflow-y: auto; }
+    .drawer-row { display: block; padding: 9px 2px; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+    .drawer-row:hover .g-title { color: var(--blue); }
+
+    @media (max-width: 900px) {
+      html, body { height: auto; }
+      body { min-height: 100dvh; }
+      .topbar, .q-strip, .doc-head, .footer { padding-left: 16px; padding-right: 16px; }
+      .hero-in { grid-template-columns: 1fr; padding: 28px 16px 24px; }
+      .hero-art { display: none; }
+      .start-title { font-size: var(--t-title); line-height: 1.3; }
+      .start-col { padding: 20px 16px 32px; }
+      .q-row { flex-direction: column; gap: 2px; }
+      .q-box { display: block; }
+      .picker { min-width: 0; }
+      .picker-controls { flex-direction: column; }
+      .picker-select { max-width: none; padding: 8px; }
+      #resultsView { display: block; }
+      .split { display: block; }
+      .results { border-right: none; border-bottom: 1px solid var(--line); overflow: visible; }
+      .doc-head { position: sticky; top: 0; z-index: 20; background: var(--surface); }
+      .article-scroll { overflow: visible; padding: 0 16px 40px; }
+      .hl { margin-left: -8px; margin-right: -8px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { scroll-behavior: auto !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <button type="button" class="plain-btn home-btn" id="homeBtn">Clinical guideline search</button>
+    <button type="button" class="plain-btn" id="aboutBtn">About</button>
+  </header>
+  <div class="top-disclaimer" role="note">
+    This demonstration is for illustrative purposes only and does not represent a finished or approved product. It is not intended to diagnose or suggest treatment of any disease or condition, and should not be used for medical advice.
+  </div>
+
+  <main class="view" id="startView">
+    <div class="hero">
+      <div class="hero-in">
+        <div>
+          <h1 class="start-title">Guideline search over PMC Open Access clinical practice guidelines</h1>
+          <p class="start-sub">Pick a clinical question to see the closest passages, highlighted inside the full guideline.</p>
+          <div class="search-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.2-4.2"/></svg>
+            <input type="search" class="start-input" id="startInput" autocomplete="off" spellcheck="false"
+                   placeholder="Search clinical questions" aria-label="Search clinical questions">
+          </div>
+        </div>
+        <!-- A guideline page with one passage highlighted: what the results look like. -->
+        <svg class="hero-art" viewBox="0 0 232 180" aria-hidden="true">
+          <rect x="34" y="6" width="186" height="162" rx="8" fill="#F5F7FA" stroke="#DDE3EA"/>
+          <rect x="12" y="16" width="190" height="158" rx="8" fill="#FFFFFF" stroke="#C9D3DE"/>
+          <rect x="28" y="32" width="96" height="8" rx="4" fill="#55636F"/>
+          <rect x="28" y="50" width="158" height="5" rx="2.5" fill="#DDE3EA"/>
+          <rect x="28" y="61" width="140" height="5" rx="2.5" fill="#DDE3EA"/>
+          <rect x="22" y="76" width="170" height="48" rx="4" fill="#FFF4D6"/>
+          <rect x="22" y="76" width="3" height="48" fill="#D9820B"/>
+          <rect x="34" y="86" width="146" height="5" rx="2.5" fill="#E3C27A"/>
+          <rect x="34" y="97" width="150" height="5" rx="2.5" fill="#E3C27A"/>
+          <rect x="34" y="108" width="104" height="5" rx="2.5" fill="#E3C27A"/>
+          <rect x="28" y="134" width="154" height="5" rx="2.5" fill="#DDE3EA"/>
+          <rect x="28" y="145" width="158" height="5" rx="2.5" fill="#DDE3EA"/>
+          <rect x="28" y="156" width="88" height="5" rx="2.5" fill="#DDE3EA"/>
+        </svg>
+      </div>
+    </div>
+    <div class="start-col">
+      <div class="chips" id="chips" role="group" aria-label="Specialty"></div>
+      <p class="list-label" id="qCount"></p>
+      <div class="q-list" id="qList"></div>
+      <div class="start-foot">
+        <button type="button" class="link-btn" id="browseBtn">Browse the 245 guidelines</button>
+      </div>
+    </div>
+  </main>
+
+  <main class="view" id="resultsView" hidden>
+    <div class="q-strip" id="qStrip">
+      <div class="q-box">
+      <h1 class="q-head">
+        <button type="button" class="q-trigger" id="changeBtn" aria-haspopup="true" aria-expanded="false" title="Change question">
+          <span id="qText"></span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </h1>
+      <div class="picker" id="picker" hidden>
+        <div class="picker-controls">
+          <input type="search" class="picker-input" id="pickerInput" autocomplete="off" spellcheck="false"
+                 placeholder="Search clinical questions" aria-label="Search clinical questions">
+          <select class="picker-select" id="pickerSpec" aria-label="Specialty"></select>
+        </div>
+        <div class="picker-list" id="pickerList"></div>
+      </div>
+      </div>
+    </div>
+    <div class="split">
+      <section class="results" aria-label="Matched guidelines">
+        <p class="pane-label" id="paneLabel">Matched guidelines</p>
+        <div id="resultsList"></div>
+      </section>
+      <section class="reader" aria-label="Guideline">
+        <div class="doc-head">
+          <div class="doc-title" id="docTitle"></div>
+          <div class="meta doc-meta" id="docMeta"></div>
+          <div class="toolbar">
+          <div class="tb-left" id="tocWrap">
+            <button type="button" class="box-btn" id="tocBtn" aria-expanded="false">Contents</button>
+            <div class="toc" id="toc" hidden></div>
+            <button type="button" class="link-btn" id="backToHlBtn" hidden>Back to highlight</button>
+          </div>
+          <div class="tb-right">
+            <span class="stepper" id="stepper" hidden>
+              <span id="stepText"></span>
+              <button type="button" class="icon-btn" id="prevHl" aria-label="Previous highlight">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+              </button>
+              <button type="button" class="icon-btn" id="nextHl" aria-label="Next highlight">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+            </span>
+            <a id="pmcLink" target="_blank" rel="noopener">Open on PMC</a>
+          </div>
+          </div>
+        </div>
+        <div class="article-scroll" id="articleScroll">
+          <article class="paper" id="paper"></article>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>PMC Open Access Clinical Practice Guidelines (CC BY / CC0).</span>
+    <button type="button" class="link-btn" id="disclaimerBtn">Disclaimers and sources</button>
+  </footer>
+
+  <div class="backdrop" id="aboutBackdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+      <h2 class="modal-title" id="aboutTitle">Guideline search over PMC Open Access clinical practice guidelines</h2>
+      <p class="modal-body">Pick a clinical question. EmbeddingGemma for biomedicine, an embedding model, ranks passages from 245 open-access guidelines by meaning and highlights the top matches inside each full guideline. This concept demo illustrates raw embedding retrieval over the PMC Open Access subset and is not curated or optimized for clinical source or excerpt quality.</p>
+      <button type="button" class="primary-btn" id="startBtn">Start</button>
+      <details class="more-info" id="moreInfo" open>
+        <summary>Disclaimers and sources</summary>
+        <p>The guidelines are peer-reviewed articles from the PubMed Central Open Access subset, published under CC BY or CC0. Some may have been superseded since publication.</p>
+        <p>The questions and their embeddings are precomputed; the model does not run in the browser. These guidelines were part of the model's training data, so the results show how retrieval works and are not a measure of accuracy on unseen documents.</p>
+        <p><strong>Demo disclaimer:</strong> This demonstration is for illustrative purposes only and does not represent a finished or approved product. It is not representative of compliance to any regulations or standards for quality, safety, or efficacy. Any real-world application would require additional development, training, and adaptation. The experience highlighted in this demo shows EmbeddingGemma for biomedicine’s baseline capability for the displayed task and is intended to help developers and users explore possible applications and inspire further development. It is not intended to diagnose or suggest treatment of any disease or condition, and should not be used for medical advice.</p>
+        <p><strong>Terms of use:</strong> EmbeddingGemma for biomedicine is governed by the <a href="https://developers.google.com/health-ai-developer-foundations/terms" target="_blank" rel="noopener noreferrer">Health AI Developer Foundations Terms of Use</a>.</p>
+      </details>
+    </div>
+  </div>
+
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden>
+    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <div class="drawer-head">
+        <h2 class="drawer-title" id="drawerTitle">Guidelines in this collection</h2>
+        <button type="button" class="box-btn" id="drawerClose">Close</button>
+      </div>
+      <input type="search" class="drawer-input" id="drawerInput" placeholder="Filter by title or specialty" aria-label="Filter guidelines">
+      <div class="drawer-list" id="drawerList"></div>
+    </div>
+  </div>
+
+<script id="workerSrc" type="text/plain">
+const DIM = 768;
+let corpus = null, queries = null, nP = 0;
+function f16(buf) {
+  const u = new Uint16Array(buf), out = new Float32Array(u.length);
+  for (let i = 0; i < u.length; i++) {
+    const h = u[i], s = (h & 0x8000) ? -1 : 1, e = (h >> 10) & 31, f = h & 1023;
+    out[i] = e === 0 ? s * Math.pow(2, -14) * (f / 1024)
+           : e === 31 ? (f ? NaN : s * Infinity)
+           : s * Math.pow(2, e - 15) * (1 + f / 1024);
+  }
+  return out;
+}
+function normalize(a) {
+  for (let r = 0; r < a.length / DIM; r++) {
+    let s = 0; const o = r * DIM;
+    for (let d = 0; d < DIM; d++) s += a[o + d] * a[o + d];
+    const inv = s > 0 ? 1 / Math.sqrt(s) : 1;
+    for (let d = 0; d < DIM; d++) a[o + d] *= inv;
+  }
+}
+self.onmessage = async (e) => {
+  const m = e.data;
+  if (m.type === 'INIT') {
+    try {
+      const [c, q] = await Promise.all([
+        fetch(m.base + '/embeddings/qa_corpus.f16.bin'),
+        fetch(m.base + '/embeddings/qa_queries.f16.bin'),
+      ]);
+      if (!c.ok || !q.ok) throw new Error('HTTP ' + c.status + '/' + q.status);
+      corpus = f16(await c.arrayBuffer());
+      queries = f16(await q.arrayBuffer());
+      nP = (corpus.length / DIM) | 0;
+      normalize(corpus); normalize(queries);
+      self.postMessage({type: 'READY', passages: nP, queries: (queries.length / DIM) | 0});
+    } catch (err) {
+      self.postMessage({type: 'ERROR', error: String(err)});
+    }
+  } else if (m.type === 'RANK' && corpus) {
+    const qo = m.row * DIM, scores = new Float32Array(nP);
+    for (let r = 0; r < nP; r++) {
+      let dot = 0; const co = r * DIM;
+      for (let d = 0; d < DIM; d++) dot += queries[qo + d] * corpus[co + d];
+      scores[r] = dot;
+    }
+    const idx = Array.from({length: nP}, (_, i) => i).sort((a, b) => scores[b] - scores[a]).slice(0, 16);
+    self.postMessage({type: 'RANKED', req: m.req, top: idx.map((i) => ({pRow: i, score: scores[i]}))});
+  }
+};
+</script>
+
+<script>
+(async () => {
+  const DATA_BASE = new URL('./data', location.href).href.replace(/\/$/, '');
+  let DATA;
+  try {
+    const res = await fetch(`${DATA_BASE}/app_data.json`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    DATA = await res.json();
+  } catch (err) {
+    document.body.textContent = 'Unable to load the clinical guideline data bundle.';
+    console.error('Failed to load app_data.json:', err);
+    return;
+  }
+
+  const MAX_GUIDELINES = 3;
+  const MAX_PASSAGES = 3;
+  const GENERIC = new Set(['rationale', 'justification', 'summary of evidence', 'key evidence', 'evidence',
+    'commentary', 'remarks', 'background', 'benefits', 'harms and burden', 'harms and burdens',
+    'direct and indirect evidence', 'rationale for recommendations', 'discussion', 'explanation',
+    'supplementary item', 'statement', 'recommendation', 'recommendations', 'abstract', 'conclusion',
+    'conclusions', 'introduction', 'results', 'methods', 'overview', 'section']);
+
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+
+  const qById = new Map();
+  DATA.queries.forEach((q) => qById.set(q[0], {id: q[0], row: q[1], gIdx: q[2], text: q[3]}));
+  const featuredList = DATA.featuredIds.map((id) => qById.get(id)).filter(Boolean);
+  const allList = Array.from(qById.values());
+  const articles = new Map(Object.entries(DATA.inlineArticles || {}));
+
+  const state = {
+    qId: null, hits: [], gid: null, pid: null,
+    expanded: new Set(),
+    worker: 'off',      // off | loading | ready | error
+    pending: null, req: 0,
+  };
+
+  /* ---------- search index (hosted copy only) ---------- */
+  let worker = null;
+  if (DATA_BASE) {
+    try {
+      const blob = new Blob([$('workerSrc').textContent], {type: 'application/javascript'});
+      worker = new Worker(URL.createObjectURL(blob));
+      state.worker = 'loading';
+      worker.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === 'READY') {
+          state.worker = 'ready';
+          document.body.dataset.index = 'ready';
+          if (state.pending) { const id = state.pending; state.pending = null; rank(id); }
+        } else if (m.type === 'ERROR') {
+          state.worker = 'error';
+          document.body.dataset.index = 'error';
+          renderStart();
+          if (!$('picker').hidden) renderPicker();
+          if (state.pending) { state.pending = null; showStatus('The search index did not load. Try one of the example questions.'); }
+        } else if (m.type === 'RANKED' && m.req === state.req) {
+          setHits(rowsToHits(m.top));
+        }
+      };
+      worker.postMessage({type: 'INIT', base: DATA_BASE});
+    } catch {
+      state.worker = 'error';
+    }
+  }
+  const searchablePool = () => (worker && state.worker !== 'error') ? allList : featuredList;
+
+  function rank(qId) {
+    state.req += 1;
+    worker.postMessage({type: 'RANK', req: state.req, row: qById.get(qId).row});
+  }
+
+  function rowsToHits(top) {
+    const hits = [], seen = new Set();
+    for (const item of top) {
+      const pr = DATA.passageRich[item.pRow];
+      if (!pr) continue;
+      const [gIdx, section, anchor, snippet, frag, bIdx, pIdx, pEnd] = pr;
+      const key = `${gIdx}:${snippet.slice(0, 85).toLowerCase()}`;
+      if (snippet && seen.has(key)) continue;
+      seen.add(key);
+      hits.push({pRow: item.pRow, pid: `row_${item.pRow}`, gIdx, section, anchor, snippet, frag, bIdx, pIdx, pEnd});
+      if (hits.length >= MAX_PASSAGES) break;
+    }
+    return hits;
+  }
+
+  /* ---------- question lists: the start page and the picker on the results page ---------- */
+  const startUi = {spec: ''};
+  const PAGE = 50;
+  const shownCount = {qList: PAGE, pickerList: PAGE};
+  const featuredIds = new Set(DATA.featuredIds);
+
+  // Every question that matches, with the examples first. Nothing is left out; long lists load in steps.
+  function findQuestions(term, spec) {
+    term = term.trim().toLowerCase();
+    const pool = searchablePool();
+    const ordered = pool === featuredList ? pool : featuredList.concat(pool.filter((q) => !featuredIds.has(q.id)));
+    if (!term && !spec) return ordered;
+    return ordered.filter((q) => {
+      const g = DATA.corpus[q.gIdx];
+      if (spec && g.specialty !== spec) return false;
+      return !term || q.text.toLowerCase().includes(term) || g.title.toLowerCase().includes(term);
+    });
+  }
+
+  function fillQuestionList(list, rows, onPick) {
+    const limit = shownCount[list.id];
+    list.replaceChildren();
+    if (!rows.length) list.appendChild(el('div', 'q-empty', 'No questions match.'));
+    for (const q of rows.slice(0, limit)) {
+      const row = el('button', 'q-row');
+      row.type = 'button';
+      if (q.id === state.qId) row.setAttribute('aria-current', 'true');
+      row.appendChild(el('span', '', q.text));
+      row.appendChild(el('span', 'q-spec', DATA.corpus[q.gIdx].specialty));
+      row.addEventListener('click', () => onPick(q.id));
+      list.appendChild(row);
+    }
+    if (rows.length > limit) {
+      const more = el('button', 'more-btn', `Show more (${(rows.length - limit).toLocaleString()} remaining)`);
+      more.type = 'button';
+      more.addEventListener('click', (e) => {
+        e.stopPropagation();   // the list is redrawn, so keep this click from closing the dropdown
+        shownCount[list.id] += 200;
+        fillQuestionList(list, rows, onPick);
+      });
+      list.appendChild(more);
+    }
+  }
+
+  function renderStart() {
+    const rows = findQuestions($('startInput').value, startUi.spec);
+    fillQuestionList($('qList'), rows, (id) => openQuestion(id));
+    $('qCount').textContent = `${rows.length.toLocaleString()} ${rows.length === 1 ? 'question' : 'questions'}`;
+    for (const c of $('chips').children) c.setAttribute('aria-pressed', String(c.dataset.spec === startUi.spec));
+  }
+
+  function showStart(push = true) {
+    closePicker();
+    $('resultsView').hidden = true;
+    $('startView').hidden = false;
+    state.qId = null;
+    renderStart();
+    if (push) setUrl(null);
+  }
+
+  // Changing the question on the results page happens in place, without leaving the page.
+  function renderPicker() {
+    const rows = findQuestions($('pickerInput').value, $('pickerSpec').value);
+    fillQuestionList($('pickerList'), rows, (id) => { closePicker(); openQuestion(id); });
+  }
+  function openPicker() {
+    $('picker').hidden = false;
+    $('changeBtn').setAttribute('aria-expanded', 'true');
+    $('pickerInput').value = '';
+    shownCount.pickerList = PAGE;
+    renderPicker();
+    $('pickerInput').focus();
+  }
+  function closePicker() {
+    $('picker').hidden = true;
+    $('changeBtn').setAttribute('aria-expanded', 'false');
+  }
+
+  /* ---------- results page ---------- */
+  function openQuestion(qId, push = true) {
+    const q = qById.get(qId);
+    if (!q) return;
+    state.qId = qId;
+    state.expanded.clear();
+    $('startView').hidden = true;
+    $('resultsView').hidden = false;
+    $('qText').textContent = q.text;
+    if (push) setUrl(qId);
+    window.scrollTo(0, 0);
+
+    if (DATA.featuredResults[qId]) {
+      setHits(DATA.featuredResults[qId]);
+    } else if (state.worker === 'ready') {
+      showStatus('Ranking passages…');
+      rank(qId);
+    } else if (state.worker === 'loading') {
+      state.pending = qId;
+      showStatus('Loading the search index…');
+    } else {
+      showStatus('This question needs the hosted search index. Try one of the example questions.');
+    }
+  }
+
+  function showStatus(msg) {
+    state.hits = []; state.gid = null; state.pid = null;
+    $('paneLabel').textContent = 'Matched guidelines';
+    $('resultsList').replaceChildren(el('div', 'status', msg));
+    $('paper').replaceChildren();
+    $('docTitle').textContent = '';
+    $('docMeta').textContent = '';
+    $('stepper').hidden = true;
+    $('backToHlBtn').hidden = true;
+  }
+
+  function setHits(hits) {
+    const kept = [], gset = new Set();
+    for (const h of hits) {
+      if (kept.length >= MAX_PASSAGES) break;
+      if (!gset.has(h.gIdx) && gset.size >= MAX_GUIDELINES) continue;
+      gset.add(h.gIdx);
+      kept.push(h);
+    }
+    state.hits = kept;
+    if (!kept.length) { showStatus('No passages found.'); return; }
+    state.gid = DATA.corpus[kept[0].gIdx].id;
+    state.pid = kept[0].pid;
+    renderResults();
+    $('resultsList').parentElement.scrollTop = 0;
+    renderArticle('instant');
+  }
+
+  function groupHits() {
+    const groups = [], by = new Map();
+    for (const h of state.hits) {
+      let g = by.get(h.gIdx);
+      if (!g) { g = {meta: DATA.corpus[h.gIdx], hits: []}; by.set(h.gIdx, g); groups.push(g); }
+      g.hits.push(h);
+    }
+    return groups;
+  }
+
+  const hitHead = (h) => (h.anchor && GENERIC.has(h.section.toLowerCase().replace(/[ :.]+$/, ''))) ? h.anchor : h.section;
+
+  function renderResults() {
+    const box = $('resultsList');
+    box.replaceChildren();
+    const groups = groupHits();
+    const gWord = groups.length === 1 ? 'guideline' : 'guidelines';
+    const pWord = state.hits.length === 1 ? 'passage' : 'passages';
+    $('paneLabel').textContent = `Matched ${groups.length} ${gWord} (${state.hits.length} ${pWord})`;
+    for (const g of groups) {
+      const card = el('div', 'g-card');
+      const head = el('div', 'g-head');
+      head.appendChild(el('div', 'g-title', g.meta.title));
+      const sub = el('div', 'g-sub');
+      const n = g.hits.length;
+      sub.appendChild(el('span', 'g-badge', n === 1 ? '1 matched passage' : `${n} matched passages`));
+      if (g.meta.year && !g.meta.title.includes(g.meta.year)) sub.appendChild(el('span', 'g-year', g.meta.year));
+      head.appendChild(sub);
+      card.appendChild(head);
+
+      const open = state.expanded.has(g.meta.gIdx) || g.hits.slice(1).some((h) => h.pid === state.pid);
+      const visible = open ? g.hits : g.hits.slice(0, 1);
+      for (const h of visible) {
+        const b = el('button', 'hit');
+        b.type = 'button';
+        if (h.pid === state.pid) b.setAttribute('aria-current', 'true');
+        b.appendChild(el('div', 'hit-head', hitHead(h)));
+        if (h.snippet) b.appendChild(el('div', 'hit-snip', h.snippet));
+        b.addEventListener('click', () => selectHit(g.meta.id, h.pid));
+        card.appendChild(b);
+      }
+      const rest = g.hits.length - visible.length;
+      if (rest > 0) {
+        const more = el('button', 'more-btn', rest === 1 ? '1 more passage' : `${rest} more passages`);
+        more.type = 'button';
+        more.addEventListener('click', () => { state.expanded.add(g.meta.gIdx); renderResults(); });
+        card.appendChild(more);
+      }
+      box.appendChild(card);
+    }
+  }
+
+  function selectHit(gid, pid) {
+    state.gid = gid; state.pid = pid;
+    renderResults();
+    renderArticle('smooth');
+  }
+
+  /* ---------- guideline article ---------- */
+  const normAlnum = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const stripMd = (s) => String(s || '').replace(/\*\*/g, '').replace(/\*([^*]+)\*/g, '$1');
+
+  function cleanInline(raw) {
+    return String(raw || '')
+      .replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, '$1')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/?(?:sup|sub|italic|bold|em|strong|span|p|div|figure|img|table|tr|td|th|thead|tbody)\b[^>]*>/gi, '')
+      .replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&').replace(/&quot;/g, '"')
+      .replace(/\\([\[\]()*_+#.-])/g, '$1')
+      .replace(/[\u00a0\u2009\u202f]/g, ' ')
+      .replace(/([):;.]\s*(?:\*+\s*)?)[•●▪◦・]\s*/g, '$1\n- ')
+      .replace(/^\s*(?:\d+\.\s*)?[•●▪◦・]\s*/gm, '- ')
+      .replace(/^\s*>\s*/gm, '')
+      .trim();
+  }
+
+  // Rebuilds a guideline fetched from the hosted data the same way the bundled ones were built.
+  function reconstruct(raw, meta) {
+    const fullTitle = (raw.fullTitle || meta.title || '').trim();
+    const nft = normAlnum(fullTitle).slice(0, 40);
+    const blocks = [];
+    for (const sec of (raw.sections || [])) {
+      let bc = (sec.breadcrumb || []).map((x) => String(x || '').replace(/^\s*>+\s*/, '').trim()).filter(Boolean);
+      if (bc[0] === 'Overview & Recommendations' || bc[0] === 'Summary & Abstract') continue;
+      let body = sec.body || '';
+      if (body.trimStart().startsWith('**Authors:**')) {
+        body = body.split('\n').map((l) => l.trim()).filter(Boolean).slice(1).join('\n');
+      }
+      const clean = cleanInline(body);
+      if (!clean) continue;
+      if (bc.length > 1 && nft && normAlnum(bc[0]).slice(0, 40) === nft) bc = bc.slice(1);
+      else if (bc.length === 1 && nft && normAlnum(bc[0]).slice(0, 40) === nft) bc = ['Overview'];
+      const paras = clean.split(/\n\s*\n|\n(?=[-•]\s)/).map((p) => p.trim())
+        .filter((p) => p && !/^(?:Published|Publication date|DOI|PMCID)\s*:\s*\S+$/i.test(p.replace(/\*/g, '')));
+      if (!paras.length) continue;
+      const key = bc.map((x) => x.toLowerCase()).join(' || ');
+      const last = blocks[blocks.length - 1];
+      if (last && last.key === key) {
+        const seen = new Set(last.paras.map((x) => normAlnum(x).slice(0, 80)));
+        for (const p of paras) if (!seen.has(normAlnum(p).slice(0, 80))) last.paras.push(p);
+      } else {
+        blocks.push({heading: bc[bc.length - 1] || 'Section', parentPath: bc.slice(0, -1).join(' › '), key, paras});
+      }
+    }
+    if (blocks.length >= 2 &&
+        normAlnum(blocks[0].paras.join(' ')).slice(0, 90) === normAlnum(blocks[1].paras.join(' ')).slice(0, 90)) {
+      blocks.shift();
+    }
+    // Passage texts as stored, for the few passages (mostly tables) that are not in the section text.
+    const passageTexts = (raw.passages || []).map((p) => cleanInline(p.body));
+    return {id: meta.id, title: meta.title, fullTitle, specialty: meta.specialty, journal: meta.journal,
+            year: meta.year, authors: meta.authors, url: meta.url, blocks, passageTexts};
+  }
+
+  async function ensureArticle(gid) {
+    if (articles.has(gid)) return articles.get(gid);
+    if (!DATA_BASE) return null;
+    const meta = DATA.corpus.find((c) => c.id === gid);
+    try {
+      const res = await fetch(`${DATA_BASE}/guidelines/${gid}.json`);
+      if (!res.ok) return null;
+      const art = reconstruct(await res.json(), meta);
+      articles.set(gid, art);
+      return art;
+    } catch {
+      return null;
+    }
+  }
+
+  function renderText(container, text) {
+    let ul = null;
+    for (const line of String(text || '').split('\n').map((l) => l.trim()).filter(Boolean)) {
+      if (/^[-*•●▪◦・]\s+/.test(line)) {
+        if (!ul) { ul = el('ul', 'list'); container.appendChild(ul); }
+        ul.appendChild(el('li', '', stripMd(line.replace(/^[-*•●▪◦・]\s+/, ''))));
+      } else {
+        ul = null;
+        container.appendChild(el('p', 'para', stripMd(line)));
+      }
+    }
+  }
+
+  // Finds where each matched passage sits in the article, as a run of paragraphs. The stored
+  // position is checked against the text and searched for if it does not match.
+  function locateHits(art) {
+    const out = [];
+    const owner = new Map();   // "block:para" -> hit that covers it
+    for (const h of state.hits.filter((x) => DATA.corpus[x.gIdx].id === art.id)) {
+      let {bIdx, pIdx} = h;
+      let span = Math.max(0, (h.pEnd ?? h.pIdx) - h.pIdx);
+      const probe = normAlnum(h.snippet).slice(8, 44) || normAlnum(h.snippet).slice(0, 28);
+      const direct = art.blocks[bIdx] && art.blocks[bIdx].paras[pIdx] &&
+        (!probe || normAlnum(art.blocks[bIdx].paras[pIdx]).includes(probe.slice(0, 20)));
+      if (!direct && probe.length >= 14) {
+        let found = false;
+        for (let b = 0; b < art.blocks.length && !found; b++) {
+          for (let p = 0; p < art.blocks[b].paras.length; p++) {
+            if (normAlnum(art.blocks[b].paras[p]).includes(probe)) { bIdx = b; pIdx = p; found = true; break; }
+          }
+        }
+        let minEnd = -1;
+        for (let b = 0; b < art.blocks.length && !found; b++) {
+          // The probe can straddle a paragraph break, so also search each section as one string.
+          const norms = art.blocks[b].paras.map(normAlnum);
+          const off = norms.join('').indexOf(probe);
+          if (off < 0) continue;
+          let acc = 0;
+          for (let p = 0; p < norms.length; p++) {
+            if (!found && off < acc + norms[p].length) { bIdx = b; pIdx = p; found = true; }
+            if (off + probe.length <= acc + norms[p].length) { minEnd = p; break; }
+            acc += norms[p].length;
+          }
+        }
+        if (found && minEnd >= 0) span = Math.max(span, minEnd - pIdx);
+        if (!found) {
+          const full = (art.passageTexts || []).find((t) => normAlnum(t).includes(probe));
+          const paras = full ? full.split(/\n\s*\n|\n(?=[-•]\s)/).map((x) => x.trim()).filter(Boolean) : [h.snippet];
+          art.blocks.push({heading: h.section || 'Excerpt', parentPath: '', key: 'extra', paras});
+          bIdx = art.blocks.length - 1; pIdx = 0;
+        }
+      }
+      const notInText = art.blocks[bIdx].key === 'extra';
+      const pEnd = notInText ? art.blocks[bIdx].paras.length - 1 : Math.min(pIdx + span, art.blocks[bIdx].paras.length - 1);
+      const keys = [];
+      for (let p = pIdx; p <= pEnd; p++) keys.push(`${bIdx}:${p}`);
+      const clash = new Set(keys.map((k) => owner.get(k)).filter(Boolean));
+      if (clash.size) {
+        // Two passages share paragraphs: keep one box, preferring the selected passage.
+        if (h.pid !== state.pid) continue;
+        for (const other of clash) {
+          out.splice(out.indexOf(other), 1);
+          for (const [k, v] of owner) if (v === other) owner.delete(k);
+        }
+      }
+      const located = {...h, bIdx, pIdx, pEnd, notInText};
+      keys.forEach((k) => owner.set(k, located));
+      out.push(located);
+    }
+    out.sort((a, b) => a.bIdx - b.bIdx || a.pIdx - b.pIdx);
+    return out;
+  }
+
+  let docHits = [];
+  let quietUntil = 0;
+
+  async function renderArticle(scroll) {
+    const gid = state.gid;
+    const paper = $('paper');
+    const art = await ensureArticle(gid);
+    if (gid !== state.gid) return;
+    paper.replaceChildren();
+    $('toc').replaceChildren();
+    $('backToHlBtn').hidden = true;
+    if (!art) {
+      paper.appendChild(el('p', 'para', 'This guideline could not be loaded.'));
+      $('stepper').hidden = true;
+      return;
+    }
+    $('pmcLink').href = art.url;
+
+    docHits = locateHits(art);
+    // A hit that shares a paragraph with the selected one is shown as the selected one.
+    if (!docHits.some((h) => h.pid === state.pid) && docHits.length) state.pid = docHits[0].pid;
+    const at = new Map(docHits.map((h) => [`${h.bIdx}:${h.pIdx}`, h]));
+    const blocksWithHit = new Set(docHits.map((h) => h.bIdx));
+
+    const i = docHits.findIndex((h) => h.pid === state.pid);
+    $('stepper').hidden = docHits.length < 2;
+    $('stepText').textContent = `Highlight ${i + 1} of ${docHits.length}`;
+    $('prevHl').disabled = i <= 0;
+    $('nextHl').disabled = i >= docHits.length - 1;
+
+    // The guideline's title and journal stay above the reader controls, so the source is
+    // visible even when the view opens part-way down the article.
+    $('docTitle').textContent = art.fullTitle || art.title;
+    $('docMeta').textContent = [[art.journal, art.year].filter(Boolean).join(', '), 'CC BY or CC0', art.authors].filter(Boolean).join(' · ');
+
+    art.blocks.forEach((b, bIdx) => {
+      const item = el('button', 'toc-item');
+      item.type = 'button';
+      item.appendChild(el('span', '', b.heading));
+      if (blocksWithHit.has(bIdx)) item.appendChild(el('span', 'toc-dot'));
+      item.addEventListener('click', () => {
+        closeToc();
+        const n = $(`sec-${bIdx}`);
+        if (n) { quietUntil = Date.now() + 700; n.scrollIntoView({block: 'start', behavior: 'smooth'}); }
+      });
+      $('toc').appendChild(item);
+
+      if (b.parentPath) paper.appendChild(el('div', 'crumb', b.parentPath));
+      const h = el('h3', 'sec-head', b.heading);
+      h.id = `sec-${bIdx}`;
+      paper.appendChild(h);
+
+      for (let pIdx = 0; pIdx < b.paras.length; pIdx++) {
+        const hit = at.get(`${bIdx}:${pIdx}`);
+        if (!hit) { renderText(paper, b.paras[pIdx]); continue; }
+        const active = hit.pid === state.pid;
+        const box = el('div', active ? 'hl' : 'hl is-other');
+        box.id = `hl-${hit.pid}`;
+        if (hit.notInText) box.dataset.notInText = '1';
+        renderText(box, b.paras.slice(pIdx, hit.pEnd + 1).join('\n'));
+        if (active) {
+          const link = el('a', 'hl-link', 'Open this passage on PMC');
+          link.href = hit.frag ? `${art.url}#${hit.frag}` : art.url;
+          link.target = '_blank'; link.rel = 'noopener';
+          box.appendChild(link);
+        } else {
+          box.addEventListener('click', () => selectHit(art.id, hit.pid));
+        }
+        paper.appendChild(box);
+        pIdx = hit.pEnd;
+      }
+    });
+
+    if (scroll) scrollToHighlight(scroll);
+  }
+
+  const isNarrow = () => window.matchMedia('(max-width: 900px)').matches;
+
+  function scrollToHighlight(mode) {
+    const behavior = mode === 'smooth' ? 'smooth' : 'auto';
+    quietUntil = Date.now() + (behavior === 'smooth' ? 700 : 150);
+    requestAnimationFrame(() => {
+      const target = $(`hl-${state.pid}`);
+      const scroller = $('articleScroll');
+      if (!target) return;
+      $('backToHlBtn').hidden = true;
+      if (isNarrow()) {
+        if (mode === 'smooth') target.scrollIntoView({block: 'center', behavior});
+      } else {
+        const delta = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+        scroller.scrollTo({top: Math.max(0, scroller.scrollTop + delta - 56), behavior});
+      }
+    });
+  }
+
+  $('articleScroll').addEventListener('scroll', () => {
+    if (Date.now() < quietUntil) return;
+    const target = $(`hl-${state.pid}`);
+    if (!target) return;
+    const s = $('articleScroll').getBoundingClientRect(), t = target.getBoundingClientRect();
+    $('backToHlBtn').hidden = !(t.bottom < s.top + 20 || t.top > s.bottom - 20);
+  }, {passive: true});
+  $('backToHlBtn').addEventListener('click', () => scrollToHighlight('smooth'));
+
+  const step = (d) => {
+    const i = docHits.findIndex((h) => h.pid === state.pid);
+    const next = docHits[i + d];
+    if (next) selectHit(state.gid, next.pid);
+  };
+  $('prevHl').addEventListener('click', () => step(-1));
+  $('nextHl').addEventListener('click', () => step(1));
+
+  /* ---------- contents, about, guideline list ---------- */
+  function closeToc() { $('toc').hidden = true; $('tocBtn').setAttribute('aria-expanded', 'false'); }
+  $('tocBtn').addEventListener('click', () => {
+    const open = $('toc').hidden;
+    $('toc').hidden = !open;
+    $('tocBtn').setAttribute('aria-expanded', String(open));
+  });
+
+  function openAbout(showMore = true) {
+    $('moreInfo').open = true;
+    $('aboutBackdrop').hidden = false;
+    $('startBtn').focus();
+  }
+  function closeAbout() {
+    $('aboutBackdrop').hidden = true;
+    if (!$('startView').hidden) $('startInput').focus();
+  }
+  $('aboutBtn').addEventListener('click', () => openAbout(false));
+  $('disclaimerBtn').addEventListener('click', () => openAbout(true));
+  $('startBtn').addEventListener('click', closeAbout);
+  $('aboutBackdrop').addEventListener('click', (e) => { if (e.target === $('aboutBackdrop')) closeAbout(); });
+
+  function renderDrawer() {
+    const term = $('drawerInput').value.trim().toLowerCase();
+    const list = $('drawerList');
+    list.replaceChildren();
+    for (const c of DATA.corpus) {
+      if (term && !`${c.title} ${c.specialty} ${c.id}`.toLowerCase().includes(term)) continue;
+      const a = el('a', 'drawer-row');
+      a.href = c.url; a.target = '_blank'; a.rel = 'noopener';
+      a.appendChild(el('div', 'g-title', c.title));
+      a.appendChild(el('div', 'g-year', [c.year, c.specialty].filter(Boolean).join(' · ')));
+      list.appendChild(a);
+    }
+  }
+  $('browseBtn').addEventListener('click', () => { $('drawerBackdrop').hidden = false; renderDrawer(); $('drawerInput').focus(); });
+  $('drawerClose').addEventListener('click', () => { $('drawerBackdrop').hidden = true; });
+  $('drawerBackdrop').addEventListener('click', (e) => { if (e.target === $('drawerBackdrop')) $('drawerBackdrop').hidden = true; });
+  $('drawerInput').addEventListener('input', renderDrawer);
+
+  /* ---------- navigation ---------- */
+  function setUrl(qId) {
+    try {
+      const u = new URL(location.href);
+      if (qId) u.searchParams.set('q', qId); else u.searchParams.delete('q');
+      history.pushState({q: qId || null}, '', u);
+    } catch { /* file:// pages may refuse; the app still works */ }
+  }
+  window.addEventListener('popstate', () => {
+    const q = new URLSearchParams(location.search).get('q');
+    if (q && qById.has(q)) openQuestion(q, false); else showStart(false);
+  });
+
+  $('homeBtn').addEventListener('click', () => showStart());
+  $('changeBtn').addEventListener('click', () => { if ($('picker').hidden) openPicker(); else closePicker(); });
+  $('pickerInput').addEventListener('input', () => { shownCount.pickerList = PAGE; renderPicker(); });
+  $('pickerSpec').addEventListener('change', () => { shownCount.pickerList = PAGE; renderPicker(); });
+  $('startInput').addEventListener('input', () => { shownCount.qList = PAGE; renderStart(); });
+
+  document.addEventListener('click', (e) => {
+    if (!$('toc').hidden && !e.target.closest('#tocWrap')) closeToc();
+    if (!$('picker').hidden && !e.target.closest('#qStrip')) closePicker();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!$('aboutBackdrop').hidden) closeAbout();
+    $('drawerBackdrop').hidden = true;
+    closeToc();
+    closePicker();
+  });
+
+  /* ---------- boot ---------- */
+  const specialties = Array.from(new Set(DATA.corpus.map((c) => c.specialty))).sort();
+  for (const [label, spec] of [['All specialties', ''], ...specialties.map((x) => [x, x])]) {
+    const chip = el('button', 'chip', label);
+    chip.type = 'button';
+    chip.dataset.spec = spec;
+    chip.addEventListener('click', () => { startUi.spec = spec; shownCount.qList = PAGE; renderStart(); });
+    $('chips').appendChild(chip);
+    $('pickerSpec').appendChild(new Option(label, spec));
+  }
+
+  const deep = new URLSearchParams(location.search).get('q');
+  if (deep && qById.has(deep)) {
+    openQuestion(deep, false);
+  } else {
+    showStart(false);
+    openAbout(true);
+  }
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => { if (state.pid) scrollToHighlight('instant'); });
+  }
+})();
+</script>
+<!-- diubah Asterion: tombol kembali -->
+<a href='/#/lab' style='position:fixed;left:12px;bottom:12px;z-index:9999;padding:8px 14px;border-radius:20px;background:#111;color:#fff;font:14px sans-serif;text-decoration:none'>Kembali ke Asterion</a>
+</body>
+</html>

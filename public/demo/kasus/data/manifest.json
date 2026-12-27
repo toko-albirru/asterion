@@ -1,0 +1,52 @@
+{
+  "appSlug": "embeddinggemma-biomed-similar-case-search",
+  "appTitle": "Similar Case Search",
+  "model": {
+    "name": "EmbeddingGemma BioMed",
+    "embeddingDim": 768
+  },
+  "datasets": {
+    "skin": {
+      "name": "SCIN (Skin Condition Image Network) Multi-Photo Cases",
+      "license": "SCIN Data Use License",
+      "counts": {
+        "cases": 1250,
+        "twoPhotoCases": 329,
+        "threePhotoCases": 921,
+        "images": 3421,
+        "labeledCases": 958,
+        "unlabeledCases": 292,
+        "testSplitCases": 173,
+        "testSplitLabeledCases": 136,
+        "droppedRecords": 678,
+        "byCondition": {
+          "Eczema": 524,
+          "Allergic Contact Dermatitis": 439,
+          "Insect Bite": 184,
+          "Psoriasis": 129,
+          "Irritant Contact Dermatitis": 120,
+          "Tinea": 111,
+          "Urticaria": 91,
+          "Folliculitis": 71,
+          "Herpes Zoster": 38,
+          "Drug Rash": 36
+        }
+      },
+      "dtype": "float16",
+      "embeddingShape": [
+        1250,
+        768
+      ],
+      "files": {
+        "metadata": "skin/cases.json",
+        "embeddings": {
+          "photo1": "skin/emb_photo1.f16.bin",
+          "photo2": "skin/emb_photo2.f16.bin",
+          "photo3": "skin/emb_photo3.f16.bin",
+          "all": "skin/emb_all.f16.bin"
+        },
+        "packIndex": "skin/pack_index.json"
+      }
+    }
+  }
+}
