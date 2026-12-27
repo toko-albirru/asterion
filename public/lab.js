@@ -60,17 +60,19 @@
   var qText = function (q) { return emb("task: search result | query: " + q.trim()); };
   function say(m) { S.status = m; draw(); }
   function fail(e) { S.loading = false; say("Gagal: " + (e && e.message || e)); }
-  async function loadModel() {
+  async function loadModel(file) {
     if (S.loading) return;
     if (!navigator.gpu) return say("Peramban ini belum mendukung WebGPU. Coba Chrome terbaru di laptop.");
-    if (!S.token.trim()) return say("Isi token Hugging Face dulu.");
-    S.loading = true; say("Mengunduh model (sekitar 390 MB), jangan tutup halaman...");
+    if (!file && !S.token.trim()) return say("Isi token Hugging Face, atau pilih file model.");
+    var step = "memuat pustaka dari cdn.jsdelivr.net";
+    S.loading = true; say(file ? "Membaca file model, jangan tutup halaman..." : "Mengunduh model (sekitar 390 MB), jangan tutup halaman...");
     try {
       var L = await import(LIB);
-      S.engine = await L.EmbeddingEngine.create({ model: { url: "hf://" + REPO, accessToken: S.token.trim() }, visionBackend: L.Backend.GPU });
+      step = file ? "menyiapkan model (mesin dari cdn.jsdelivr.net)" : "mengunduh model dari huggingface.co";
+      S.engine = await L.EmbeddingEngine.create({ model: file || { url: "hf://" + REPO, accessToken: S.token.trim() }, visionBackend: L.Backend.GPU });
       S.cxr = []; S.q = S.cq = S.zres = S.hits = S.open = null; S.cases = []; S.tiles = []; S.query = "";
       S.loading = false; say("Model asli aktif. Arsip mode ringan dikosongkan.");
-    } catch (e) { fail(e); }
+    } catch (e) { fail(new Error("saat " + step + ": " + (e && e.message || e) + (file ? "" : ". Coba cara file di bawah token."))); }
   }
   async function zeroShot() {
     if (!S.engine || !S.q) return;
@@ -91,7 +93,7 @@
   }
   function panel() {
     if (S.engine) return "<p>Mesin: EmbeddingGemma for Biomedicine 440M, berjalan di perangkatmu.</p>";
-    return "<div class='lb-box'>Mesin sekarang: mode ringan (bukan AI). Untuk model asli: <a href='https://huggingface.co/" + REPO + "' target='_blank' rel='noopener'>setujui syaratnya di Hugging Face</a>, lalu <a href='https://huggingface.co/settings/tokens' target='_blank' rel='noopener'>buat token Read</a>.<div class='lb-row'><input type='password' data-set='token' value='" + esc(S.token) + "' placeholder='hf_...' autocomplete='off' aria-label='Token Hugging Face'><button class='btn s sm' data-load='1'>Aktifkan model asli</button></div></div>";
+    return "<div class='lb-box'>Mesin sekarang: mode ringan (bukan AI). Untuk model asli: <a href='https://huggingface.co/" + REPO + "' target='_blank' rel='noopener'>setujui syaratnya di Hugging Face</a>, lalu <a href='https://huggingface.co/settings/tokens' target='_blank' rel='noopener'>buat token Read</a>.<div class='lb-row'><input type='password' data-set='token' value='" + esc(S.token) + "' placeholder='hf_...' autocomplete='off' aria-label='Token Hugging Face'><button class='btn s sm' data-load='1'>Aktifkan model asli</button></div>Gagal mengunduh? <a href='https://huggingface.co/" + REPO + "/tree/main' target='_blank' rel='noopener'>Unduh sendiri file .litertlm</a> (440m, tanpa nama chip), lalu pilih di sini. Cara ini tidak perlu token.<div class='lb-row'><label class='btn s sm'>Pilih file model<input type='file' accept='.litertlm' hidden data-model='1'></label></div></div>";
   }
 
   var CSS = ".lb{max-width:680px}.lb h2{margin:0 0 4px;font-size:20px}.lb p{font-size:13px;color:var(--mut);line-height:1.55}.lb a{color:var(--gold)}.lb-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0;font-size:13px}" +
@@ -158,7 +160,7 @@
   }
   function on(type, fn) { document.addEventListener(type, function (e) { if (document.getElementById("lab") && e.target && e.target.getAttribute) fn(e.target, e); }); }
   function bind() {
-    on("change", function (t) { var f = t.getAttribute("data-file"), k = t.getAttribute("data-set"); if (f) onFiles(f, Array.prototype.slice.call(t.files)); else if (k === "thr" || k === "thrP") { S[k] = t.value / 100; draw(); } else if (k === "query") { S.query = t.value; S.cq = null; search(); } });
+    on("change", function (t) { var f = t.getAttribute("data-file"), k = t.getAttribute("data-set"); if (t.getAttribute("data-model")) { if (t.files[0]) loadModel(t.files[0]); } else if (f) onFiles(f, Array.prototype.slice.call(t.files)); else if (k === "thr" || k === "thrP") { S[k] = t.value / 100; draw(); } else if (k === "query") { S.query = t.value; S.cq = null; search(); } });
     on("input", function (t) { var k = t.getAttribute("data-set"); if (k === "label" || k === "text" || k === "token" || k === "zero") S[k] = t.value; });
     on("click", function (t) {
       var b = t.closest("[data-q],[data-add],[data-tile],[data-load],[data-zero]"); if (!b) return;
